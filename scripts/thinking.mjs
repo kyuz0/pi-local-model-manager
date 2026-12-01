@@ -1,4 +1,4 @@
-// Source revisions and engine/template semantics: docs/thinking-research.md.
+// Engine/template controls: docs/configuration.md#thinking-controls.
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const map = values => Object.fromEntries(levels.map(level => [level, values[level] ?? null]));
 const effortCompat = { supportsReasoningEffort: true, thinkingFormat: 'openai' };
@@ -21,6 +21,7 @@ export const thinkingProfiles = Object.freeze({
   'dwarfstar-deepseek41': profile(map({ off: 'none', low: 'low', medium: 'medium', high: 'high', max: 'max' }), effortCompat),
   'gufo-qwen': profile(qwen, templateCompat),
   'gufo-deepseek-v4': profile(map({ off: 'none', low: 'low', high: 'high', max: 'max' }), templateCompat),
+  'gufo-inkling2': profile(map({ off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }), effortCompat),
   'llama-qwen': profile(qwen, templateCompat),
   'llama-thinking-toggle': profile(map({ off: 'none', high: 'high' }), {
     supportsReasoningEffort: false, thinkingFormat: 'chat-template',
@@ -81,11 +82,13 @@ export function discoverThinking(model, props, singleModel) {
   const qwen38 = /qwen[._-]?3[._-]8(?:[^0-9]|$)/.test(name);
   const deepseek41 = /deepseek[._-]?v?4[._-]1(?:[^0-9]|$)/.test(name);
   const deepseek4 = !deepseek41 && /deepseek[._-]?v?4(?:[^0-9]|$)/.test(name);
+  const inkling2 = /(?:^|[^a-z0-9])inkling[._-]?2[._-]?mini(?:[^a-z0-9]|$)/.test(name);
   let selected = null;
   if (qwen38 && engine) selected = `${engine}-qwen`;
   else if (engine === 'dwarfstar' && advertised && deepseek41) selected = 'dwarfstar-deepseek41';
   else if (engine === 'dwarfstar' && advertised && deepseek4) selected = 'dwarfstar-deepseek-v4';
   else if (engine === 'gufo' && deepseek4) selected = 'gufo-deepseek-v4';
+  else if (engine === 'gufo' && inkling2) selected = 'gufo-inkling2';
   else if (engine === 'llama' && /qwen[._-]?3[-_]\d+(?:\.\d+)?b(?:[^a-z0-9]|$)/.test(name) && !/instruct|thinking|coder|2507/.test(name)) selected = 'llama-thinking-toggle';
   if (selected) return {
     support: advertised ? true : null,

@@ -39,7 +39,13 @@ Thinking controls follow the detected engine and model family. For an alias or c
 }
 ```
 
-Profiles: `dwarfstar-qwen`, `gufo-qwen`, `llama-qwen`, `llama-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+Profiles: `dwarfstar-qwen`, `gufo-qwen`, `llama-qwen`, `llama-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+
+Gufo's Inkling-2-Mini mapping sends `reasoning_effort`: `none` for Pi's **Off**,
+then `minimal`, `low`, `medium`, `high`, `xhigh` and `max` for the corresponding
+choices. Inkling treats `none` as effort zero and may still produce reasoning;
+`xhigh` and `max` both select effort 0.99. See [Gufo's Inkling controls](https://gufo.blog/docs/development/models/inkling-2-mini#thinking)
+and its [template implementation](https://github.com/gufo-org/gufo/blob/270f5250b688b33b4f601b062138b9a46818d279/src/models/inkling2/text/chat_template.cpp#L50).
 
 ## Launcher integration
 

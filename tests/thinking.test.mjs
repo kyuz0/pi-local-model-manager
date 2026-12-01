@@ -45,6 +45,40 @@ test('DeepSeek defaults use named effort controls and account for engine differe
   assert.equal((await report([metadata('deepseek-v4.1-flash', 'gufo')])).models[0].thinkingProfile, null);
 });
 
+test('Gufo Inkling exposes its named efforts while retaining advertised vision and context', async () => {
+  for (const id of ['Inkling-2-Mini', 'inkling2-mini-UD-Q4_K_XL', 'Inkling 2 Mini']) {
+    const r = await report([metadata(id, 'gufo', {
+      supported_parameters: undefined, architecture: { input_modalities: ['text', 'image'] },
+    })], { default_generation_settings: { n_ctx: 262144 } });
+    assert.equal(r.models[0].thinkingProfile, 'gufo-inkling2');
+    const model = provider(reconcile({}, state(), [r])).models[0];
+    assert.equal(model.reasoning, true);
+    assert.deepEqual(model.thinkingLevelMap, { off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' });
+    assert.deepEqual(model.compat, { supportsReasoningEffort: true, thinkingFormat: 'openai' });
+    assert.equal(model.contextWindow, 262144);
+    assert.equal(model.maxTokens, 32768);
+    assert.deepEqual(model.input, ['text', 'image']);
+  }
+  for (const [id, engine] of [['Inkling-2-Mini', 'unknown'], ['Inkling-2-Mini', 'llamacpp'], ['Inkling-20-Mini', 'gufo'], ['Inkling-2-Miniature', 'gufo']]) {
+    assert.equal((await report([metadata(id, engine)])).models[0].thinkingProfile, null);
+  }
+  const alias = await report([metadata('alias', 'gufo', { name: 'Inkling-2-Mini' })]);
+  assert.equal(alias.models[0].thinkingProfile, 'gufo-inkling2');
+});
+
+test('refresh upgrades managed Inkling defaults without replacing explicit user choices', async () => {
+  const model = metadata('Inkling-2-Mini', 'gufo', { supported_parameters: undefined });
+  const detected = await report([model]);
+  const previous = reconcile({}, state(), [{ ...detected, models: detected.models.map(m => ({ ...m, thinkingProfile: null })) }]);
+  assert.equal(provider(previous).models[0].reasoning, false);
+  const refreshed = reconcile(previous.config, previous.manifest, [detected]);
+  assert.equal(provider(refreshed).models[0].reasoning, true);
+  assert.equal(refreshed.manifest.entries[providerId(endpoint)].thinking[model.id].profile, 'gufo-inkling2');
+  assert.equal(reconcile(refreshed.config, refreshed.manifest, [detected]).changes.length, 0);
+  const custom = { providers: { manual: { baseUrl: `${endpoint}/v1`, models: [{ id: model.id, reasoning: false }] } } };
+  assert.equal(provider(reconcile(custom, state(), [detected], { adoptLocal: true })).models[0].reasoning, false);
+});
+
 test('classic Qwen3 toggles thinking; unknown engines/templates and thinking-only variants stay unknown', async () => {
   const r = await report([metadata('Qwen3-32B-Q4_K_M', 'llamacpp')]);
   assert.equal(r.models[0].thinkingProfile, 'llama-thinking-toggle');

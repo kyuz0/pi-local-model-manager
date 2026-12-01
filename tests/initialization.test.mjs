@@ -4,6 +4,7 @@ import { mkdtemp,readFile,writeFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initializeModels } from '../scripts/initialize-models.mjs';
+import { probe } from '../scripts/discover-local-models.mjs';
 const endpoint='http://local-model.internal:8000';
 const report={endpoint,status:'model-list',models:[{id:'local-test',contextWindow:8192,imageSupport:false}]};
 async function setup(run) { const root=await mkdtemp(join(tmpdir(),'initial-models-'));try{await run(root);}finally{await rm(root,{recursive:true,force:true});} }
@@ -12,6 +13,19 @@ test('initial catalogue is written without loading Pi or selecting a model',asyn
  assert.deepEqual(result.models,['local-test']);
  const config=JSON.parse(await readFile(join(root,'models.json'),'utf8'));
  assert(Object.values(config.providers).some(p=>p.models[0].contextWindow===8192));
+}));
+test('fresh Gufo Inkling startup enables all supported efforts with vision and the server context', async () => setup(async root => {
+ const discovered = await probe(endpoint, { fetchImpl: async url => Response.json(url.endsWith('/props') ? {
+   default_generation_settings: { n_ctx: 262144 }, modalities: { vision: true },
+ } : { data: [{ id: 'Inkling-2-Mini', owned_by: 'gufo', context_length: 262144, architecture: { input_modalities: ['text', 'image'] } }] }) });
+ await initializeModels(root, { scanModels: async () => [discovered], log: () => {} });
+ const config = JSON.parse(await readFile(join(root, 'models.json'), 'utf8'));
+ const model = Object.values(config.providers)[0].models[0];
+ assert.equal(model.reasoning, true);
+ assert.deepEqual(model.thinkingLevelMap, { off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' });
+ assert.equal(model.contextWindow, 262144);
+ assert.equal(model.maxTokens, 32768);
+ assert.deepEqual(model.input, ['text', 'image']);
 }));
 test('unreachable server fails clearly and preserves unrelated providers',async()=>setup(async root=>{
  const config={providers:{remote:{baseUrl:'https://example.test/v1',models:[{id:'keep'}]}}};
