@@ -1,4 +1,5 @@
 // Engine/template controls: docs/configuration.md#thinking-controls.
+import { lemonadeMetadata } from './lemonade.mjs';
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const map = values => Object.fromEntries(levels.map(level => [level, values[level] ?? null]));
 const effortCompat = { supportsReasoningEffort: true, thinkingFormat: 'openai' };
@@ -27,6 +28,9 @@ export const thinkingProfiles = Object.freeze({
     supportsReasoningEffort: false, thinkingFormat: 'chat-template',
     chatTemplateKwargs: { enable_thinking: { $var: 'thinking.enabled' } },
   }),
+  'lemonade-thinking-toggle': profile(map({ off: 'none', high: 'high' }), {
+    supportsReasoningEffort: false, thinkingFormat: 'qwen',
+  }),
   'openai-effort': profile(map({ off: 'none', low: 'low', medium: 'medium', high: 'high', max: 'max' }), effortCompat),
 });
 
@@ -52,6 +56,15 @@ export function validateThinkingOverrides(value = []) {
 }
 
 export function discoverThinking(model, props, singleModel) {
+  const lemonade = lemonadeMetadata(model);
+  if (lemonade) return {
+    support: lemonade.reasoning,
+    profile: lemonade.reasoning === true ? 'lemonade-thinking-toggle' : lemonade.reasoning === false ? 'disabled' : null,
+    evidence: lemonade.reasoning === null ? 'unknown; Lemonade supplied no valid capability labels' : '/v1/models.labels.reasoning (Lemonade)',
+    warning: lemonade.reasoning === true
+      ? 'Lemonade supports an on/off toggle: Off disables thinking; High enables it without selecting an effort level.'
+      : lemonade.reasoning === false ? null : 'Lemonade supplied no valid reasoning labels. Set an exact endpoint/model override if needed.',
+  };
   if (model.owned_by === 'radiance') {
     const caps = model.capabilities;
     if (caps?.reasoning === false) return {

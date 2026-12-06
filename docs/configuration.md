@@ -27,6 +27,21 @@ If Radiance reports an architecture name such as `qwen4exp`, start it with
 actually loaded. Cockpit supplies this from its selected model. Discovery cannot
 recover an exact model or quantization from a generic `/models/model.rad` path.
 
+## Lemonade
+
+Set `ports` to `13305` (or your Lemonade server's port), then refresh the catalogue.
+Lemonade's `/v1/models` endpoint supplies model IDs, context limits and capability
+labels. Vision-capable models accept images; models explicitly labelled for
+transcription, embeddings, image generation or other non-chat tasks stay out of
+the chat picker. Discovery respects the smallest advertised output limit.
+
+For models labelled `reasoning`, **Off** sends `enable_thinking: false` and
+**High** sends `enable_thinking: true`. Lemonade provides a Boolean toggle;
+**High** enables thinking without requesting a particular effort level. Other
+effort choices are hidden. Existing custom settings and exact overrides below
+take precedence. A `disabled` override disables Pi's controls and leaves the
+server's default unchanged; use **Off** to turn thinking off.
+
 ## Thinking controls
 
 Thinking controls follow the detected engine and model family. For an alias or custom server, add an exact override:
@@ -39,7 +54,7 @@ Thinking controls follow the detected engine and model family. For an alias or c
 }
 ```
 
-Profiles: `dwarfstar-qwen`, `gufo-qwen`, `llama-qwen`, `llama-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+Profiles: `dwarfstar-qwen`, `gufo-qwen`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
 
 Gufo's Inkling-2-Mini mapping sends `reasoning_effort`: `none` for Pi's **Off**,
 then `minimal`, `low`, `medium`, `high`, `xhigh` and `max` for the corresponding

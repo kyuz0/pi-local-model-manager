@@ -66,9 +66,11 @@ export function reconcile(config, manifest, reports, { adoptLocal = false, maxTo
         conflicts.push({ provider: id, reason: 'Existing or edited provider is user-owned; left unchanged' }); continue;
       }
       if (report.status === 'closed' || report.status === 'empty-model-list') {
-        if (previous) {
+        if (previous && entry) {
           delete next.providers[id]; delete state.entries[id];
           changes.push({ provider: id, action: 'remove', reason: report.status });
+        } else if (previous) {
+          warnings.push({ provider: id, reason: `${report.status}; existing provider was not created by this extension and was kept` });
         }
         continue;
       }
@@ -88,7 +90,12 @@ export function reconcile(config, manifest, reports, { adoptLocal = false, maxTo
           warnings.push({ provider: destination, endpoint: report.endpoint, model: model.id, reason: 'Context unknown; new entry skipped or previous entry retained' });
           const old = previous?.models?.find(m => m.id === model.id);
           if (old) {
-            models.push(structuredClone(old));
+            const retained = structuredClone(old);
+            if (Number.isSafeInteger(old.contextWindow) && old.contextWindow > 0) {
+              retained.maxTokens = Math.min(Number.isSafeInteger(old.maxTokens) && old.maxTokens > 0 ? old.maxTokens : maxTokens,
+                maxTokens, old.contextWindow, model.maxCompletionTokensAdvertised ?? maxTokens);
+            }
+            models.push(retained);
             thinking[model.id] = entry?.thinking?.[model.id] ?? { source: 'preserved' };
           }
           continue;

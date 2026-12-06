@@ -3,6 +3,7 @@
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { discoverThinking } from './thinking.mjs';
+import { lemonadeMetadata } from './lemonade.mjs';
 
 export function expandTargets(host, ports) {
   if (!host || /[\s/@?#]/.test(host)) throw new Error('Supply a hostname or IP address');
@@ -45,6 +46,8 @@ export async function readJson(url, { timeoutMs = 3000, fetchImpl = fetch } = {}
 function positive(value) { return Number.isSafeInteger(value) && value > 0 ? value : null; }
 
 function modelVision(model) {
+  const lemonade = lemonadeMetadata(model);
+  if (typeof lemonade?.image === 'boolean') return lemonade.image;
   const input = model.architecture?.input_modalities;
   if (!Array.isArray(input) || !input.length || !input.every(value => typeof value === 'string' && value.length)) return null;
   return input.includes('image');
@@ -77,8 +80,12 @@ export async function probe(url, options = {}) {
       const metadata = radiance && radianceInfo?.server?.model === m.id ? radianceInfo.engine : undefined;
       const engine = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : undefined;
       const radianceVision = radiance && typeof m.capabilities?.image === 'boolean';
-      const vision = radianceVision ? m.capabilities.image : hasServerVision ? props.modalities.vision : modelVision(m);
+      const lemonade = lemonadeMetadata(m);
+      const lemonadeVision = typeof lemonade?.image === 'boolean';
+      const vision = radianceVision ? m.capabilities.image : lemonadeVision ? lemonade.image : hasServerVision ? props.modalities.vision : modelVision(m);
       const thinking = discoverThinking(m, props, body.data.length === 1);
+      const outputCaps = [m.max_output_tokens, m.max_completion_tokens, m.top_provider?.max_completion_tokens]
+        .map(positive).filter(value => value !== null);
       return {
         id: m.id,
         displayName: typeof m.name === 'string' && m.name.trim() ? m.name : m.id,
@@ -86,7 +93,7 @@ export async function probe(url, options = {}) {
         containerQuantization: typeof engine?.quant === 'string' ? engine.quant : null,
         metadataEvidence: engine ? '/server_info.engine (matching served model); container quantization may describe mixed weights incompletely' : null,
         availability: m.state ?? m.status?.value ?? 'unknown',
-        engineHint: radiance ? 'Radiance' : m.owned_by === 'ds4.c' ? 'DwarfStar-family (build unverified)' : m.owned_by === 'gufo' ? 'Gufo (build unverified)' : serverContext ? 'llama.cpp-compatible props' : 'unknown',
+        engineHint: lemonade ? 'Lemonade' : radiance ? 'Radiance' : m.owned_by === 'ds4.c' ? 'DwarfStar-family (build unverified)' : m.owned_by === 'gufo' ? 'Gufo (build unverified)' : serverContext ? 'llama.cpp-compatible props' : 'unknown',
         thinkingSupport: thinking.support,
         thinkingProfile: thinking.profile,
         thinkingLevelMap: thinking.levelMap,
@@ -96,8 +103,8 @@ export async function probe(url, options = {}) {
         contextEvidence: serverContext ? '/props.default_generation_settings.n_ctx (single-server metadata; model mapping unverified)' : positive(m.context_length) ? '/v1/models.context_length (server-advertised)' : positive(m.max_model_len) ? '/v1/models.max_model_len (server-advertised)' : 'unknown',
         trainedContext: positive(engine?.n_ctx_train) ?? positive(m.meta?.n_ctx_train),
         imageSupport: vision,
-        imageSupportEvidence: radianceVision ? '/v1/models.capabilities.image' : hasServerVision ? '/props.modalities.vision' : vision !== null ? '/v1/models.architecture.input_modalities (server-advertised)' : 'unknown; server supplied no supported vision metadata',
-        maxCompletionTokensAdvertised: positive(m.top_provider?.max_completion_tokens),
+        imageSupportEvidence: radianceVision ? '/v1/models.capabilities.image' : lemonadeVision ? '/v1/models.labels.vision (Lemonade)' : hasServerVision ? '/props.modalities.vision' : vision !== null ? '/v1/models.architecture.input_modalities (server-advertised)' : 'unknown; server supplied no supported vision metadata',
+        maxCompletionTokensAdvertised: outputCaps.length ? Math.min(...outputCaps) : null,
         supportedParameters: Array.isArray(m.supported_parameters) ? m.supported_parameters.filter(p => typeof p === 'string') : null,
         apiCompatibility: 'model-list only; inference unverified',
       };
@@ -111,8 +118,12 @@ export async function probe(url, options = {}) {
         m.imageSupport = body.data[i].owned_by === 'radiance' && typeof body.data[i].capabilities?.image === 'boolean' ? body.data[i].capabilities.image : modelVision(body.data[i]);
       });
     }
-    report.skippedModels = body.data.filter(m => m.owned_by === 'radiance' && m.capabilities?.chat === false)
-      .map(m => ({ id: m.id, reason: 'Radiance reports no chat support' }));
+    report.skippedModels = body.data.flatMap(m => {
+      const mode = lemonadeMetadata(m)?.nonChatMode;
+      if (mode) return [{ id: m.id, reason: `Lemonade ${mode} model is excluded from chat discovery` }];
+      return m.owned_by === 'radiance' && m.capabilities?.chat === false
+        ? [{ id: m.id, reason: 'Radiance reports no chat support' }] : [];
+    });
     const skipped = new Set(report.skippedModels.map(m => m.id));
     report.models = report.models.filter(m => !skipped.has(m.id));
     if (!report.models.length) report.status = 'empty-model-list';
