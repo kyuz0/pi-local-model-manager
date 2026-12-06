@@ -45,6 +45,49 @@ test('DeepSeek defaults use named effort controls and account for engine differe
   assert.equal((await report([metadata('deepseek-v4.1-flash', 'gufo')])).models[0].thinkingProfile, null);
 });
 
+test('Gufo Qwen4 exposes its distinct efforts without borrowing Qwen3.8 modes', async () => {
+  for (const id of ['Qwen4-35B-A3B', 'Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf', 'Qwen4 35B A3B']) {
+    const r = await report([metadata(id, 'gufo', {
+      supported_parameters: undefined, context_length: 1048576,
+      architecture: { input_modalities: ['text', 'image'] },
+    })]);
+    assert.equal(r.models[0].thinkingProfile, 'gufo-qwen4');
+    const m = provider(reconcile({}, state(), [r])).models[0];
+    assert.equal(m.reasoning, true);
+    assert.deepEqual(m.thinkingLevelMap, { off: 'none', minimal: null, low: 'low', medium: null, high: 'high', xhigh: 'xhigh', max: null });
+    assert.equal(m.contextWindow, 1048576);
+    assert.deepEqual(m.input, ['text', 'image']);
+    assert.deepEqual(m.compat.chatTemplateKwargs, {
+      enable_thinking: { $var: 'thinking.enabled' }, preserve_thinking: true,
+      reasoning_effort: { $var: 'thinking.effort', omitWhenOff: true },
+    });
+  }
+  const alias = await report([metadata('my-alias', 'gufo', { name: 'Qwen4-35B-A3B' })]);
+  assert.equal(alias.models[0].thinkingProfile, 'gufo-qwen4');
+  for (const [id, engine] of [['Qwen4-35B-A3B', 'unknown'], ['Qwen4-35B-A3B', 'llamacpp'], ['Qwen4-35B-A3B', 'ds4.c'], ['Qwen4-350B-A3B', 'gufo'], ['Qwen4-35B-A3Bother', 'gufo'], ['Qwen40-35B-A3B', 'gufo']]) {
+    assert.equal((await report([metadata(id, engine)])).models[0].thinkingProfile, null);
+  }
+});
+
+test('Qwen4 refresh repairs a managed disabled default while preserving explicit choices', async () => {
+  const detected = await report([metadata('Qwen4-35B-A3B', 'gufo', { supported_parameters: undefined })]);
+  const old = reconcile({}, state(), [{ ...detected, models: detected.models.map(m => ({ ...m, thinkingProfile: null })) }]);
+  assert.equal(provider(old).models[0].reasoning, false);
+  const refreshed = reconcile(old.config, old.manifest, [detected]);
+  assert.equal(provider(refreshed).models[0].reasoning, true);
+  assert.equal(provider(refreshed).models[0].thinkingLevelMap.high, 'high');
+  assert.equal(reconcile(refreshed.config, refreshed.manifest, [detected]).changes.length, 0);
+  const custom = structuredClone(old.config);
+  provider({ config: custom }).models[0].name = 'My custom name';
+  const preserved = reconcile(custom, old.manifest, [detected]);
+  assert.deepEqual(preserved.config, custom);
+  assert.equal(preserved.conflicts.length, 1);
+  const overridden = reconcile(old.config, old.manifest, [detected], {
+    thinkingOverrides: [{ endpoint, model: 'Qwen4-35B-A3B', profile: 'disabled' }],
+  });
+  assert.equal(provider(overridden).models[0].reasoning, false);
+});
+
 test('Gufo Inkling exposes its named efforts while retaining advertised vision and context', async () => {
   for (const id of ['Inkling-2-Mini', 'inkling2-mini-UD-Q4_K_XL', 'Inkling 2 Mini']) {
     const r = await report([metadata(id, 'gufo', {

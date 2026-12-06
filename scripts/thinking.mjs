@@ -21,6 +21,7 @@ export const thinkingProfiles = Object.freeze({
   'dwarfstar-deepseek-v4': profile(highMax, effortCompat),
   'dwarfstar-deepseek41': profile(map({ off: 'none', low: 'low', medium: 'medium', high: 'high', max: 'max' }), effortCompat),
   'gufo-qwen': profile(qwen, templateCompat),
+  'gufo-qwen4': profile(map({ off: 'none', low: 'low', high: 'high', xhigh: 'xhigh' }), templateCompat),
   'gufo-deepseek-v4': profile(map({ off: 'none', low: 'low', high: 'high', max: 'max' }), templateCompat),
   'gufo-inkling2': profile(map({ off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }), effortCompat),
   'llama-qwen': profile(qwen, templateCompat),
@@ -93,11 +94,13 @@ export function discoverThinking(model, props, singleModel) {
   // served display name (DwarfStar's loaded GGUF name) takes priority over aliases.
   const name = (typeof model.name === 'string' && model.name || model.id).toLowerCase().replace(/\s+/g, '-');
   const qwen38 = /qwen[._-]?3[._-]8(?:[^0-9]|$)/.test(name);
+  const qwen4 = /(?:^|[^a-z0-9])qwen[._-]?4[._-]35b[._-]a3b(?:[^a-z0-9]|$)/.test(name);
   const deepseek41 = /deepseek[._-]?v?4[._-]1(?:[^0-9]|$)/.test(name);
   const deepseek4 = !deepseek41 && /deepseek[._-]?v?4(?:[^0-9]|$)/.test(name);
   const inkling2 = /(?:^|[^a-z0-9])inkling[._-]?2[._-]?mini(?:[^a-z0-9]|$)/.test(name);
   let selected = null;
   if (qwen38 && engine) selected = `${engine}-qwen`;
+  else if (engine === 'gufo' && qwen4) selected = 'gufo-qwen4';
   else if (engine === 'dwarfstar' && advertised && deepseek41) selected = 'dwarfstar-deepseek41';
   else if (engine === 'dwarfstar' && advertised && deepseek4) selected = 'dwarfstar-deepseek-v4';
   else if (engine === 'gufo' && deepseek4) selected = 'gufo-deepseek-v4';

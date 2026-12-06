@@ -42,6 +42,28 @@ try {
   assert.deepEqual(bodies.map(body => body.enable_thinking), [false, true]);
   assert(bodies.every(body => !('reasoning_effort' in body) && !('chat_template_kwargs' in body)));
   console.log('PASS: installed Pi streamSimple sends Off=false and High=true; no invented effort or template fields.');
+  bodies.length = 0;
+  const gufoReport = await probe(endpoint, { fetchImpl: async url => Response.json(url.endsWith('/props') ? {} : {
+    data: [{ id: 'Qwen4-35B-A3B', owned_by: 'gufo', context_length: 1048576,
+      architecture: { input_modalities: ['text', 'image'] } }],
+  }) });
+  const gufoConfig = reconcile({}, { version: 1, entries: {} }, [gufoReport]).config;
+  const gufoProvider = Object.values(gufoConfig.providers)[0];
+  const gufoModel = { ...gufoProvider.models[0], provider: id, api: gufoProvider.api,
+    baseUrl: gufoProvider.baseUrl, compat: { ...gufoProvider.compat, ...gufoProvider.models[0].compat } };
+  assert.deepEqual(Object.entries(gufoModel.thinkingLevelMap).filter(([, value]) => value !== null).map(([key]) => key), ['off', 'low', 'high', 'xhigh']);
+  for (const reasoning of ['off', 'low', 'high', 'xhigh']) {
+    const result = await streamSimple(gufoModel, {
+      messages: [{ role: 'user', content: 'test', timestamp: Date.now() }],
+    }, { apiKey: 'synthetic-fixture-key', reasoning, maxTokens: 8 }).result();
+    assert.equal(result.stopReason, 'stop', result.errorMessage);
+  }
+  assert.deepEqual(bodies.map(body => body.chat_template_kwargs), [
+    { enable_thinking: false, preserve_thinking: true },
+    ...['low', 'high', 'xhigh'].map(reasoning_effort => ({ enable_thinking: true, preserve_thinking: true, reasoning_effort })),
+  ]);
+  assert(bodies.every(body => !('reasoning_effort' in body)));
+  console.log('PASS: installed Pi sends Gufo Qwen4 Off/Low/High/XHigh as the verified template controls.');
 } finally {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));

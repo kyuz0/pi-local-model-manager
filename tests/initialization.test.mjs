@@ -33,6 +33,24 @@ test('unreachable server fails clearly and preserves unrelated providers',async(
  await assert.rejects(initializeModels(root,{scanModels:async()=>[{endpoint,status:'probe-error',models:[]}],log:()=>{}}),/No usable local model/);
  assert.deepEqual(JSON.parse(await readFile(join(root,'models.json'),'utf8')),config);
 }));
+test('fresh Gufo Qwen4 startup exposes Off, Low, High and XHigh through the configured gateway', async () => setup(async root => {
+ const gateway = 'http://127.0.0.1:19431/r/local-{port}';
+ await writeFile(join(root, 'local-pi-models.json'), JSON.stringify({ host: 'local-model.internal', ports: '8000', gateway }));
+ await initializeModels(root, { scanModels: async (targets, options) => {
+   assert.deepEqual(targets, [endpoint]);
+   return [await probe(endpoint, { ...options, fetchImpl: async url => Response.json(url.endsWith('/props') ? {
+     default_generation_settings: { n_ctx: 1048576 }, modalities: { vision: true },
+   } : { data: [{ id: 'Qwen4-35B-A3B', owned_by: 'gufo', context_length: 1048576, architecture: { input_modalities: ['text', 'image'] } }] }) })];
+ }, log: () => {} });
+ const config = JSON.parse(await readFile(join(root, 'models.json'), 'utf8'));
+ const provider = Object.values(config.providers)[0];
+ assert.equal(provider.baseUrl, 'http://127.0.0.1:19431/r/local-8000/v1');
+ const model = provider.models[0];
+ assert.equal(model.reasoning, true);
+ assert.deepEqual(model.thinkingLevelMap, { off: 'none', minimal: null, low: 'low', medium: null, high: 'high', xhigh: 'xhigh', max: null });
+ assert.equal(model.contextWindow, 1048576);
+ assert.deepEqual(model.input, ['text', 'image']);
+}));
 test('unknown context cannot produce a supposedly ready fresh catalogue',async()=>setup(async root=>{
  await assert.rejects(initializeModels(root,{scanModels:async()=>[{...report,models:[{id:'unknown',contextWindow:null}]}],log:()=>{}}),/context limit/);
 }));
