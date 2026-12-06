@@ -27,16 +27,18 @@ test('Lemonade router retains per-model vision, reasoning and tightest output li
   assert.deepEqual(report.models.map(m => m.contextWindow), [131072, 16384]);
   assert.deepEqual(report.models.map(m => m.imageSupport), [true, false]);
   assert.deepEqual(report.models.map(m => m.thinkingSupport), [true, false]);
-  assert.deepEqual(report.models.map(m => m.thinkingProfile), [null, 'disabled']);
+  assert.deepEqual(report.models.map(m => m.thinkingProfile), ['lemonade-thinking-toggle', 'disabled']);
   assert.deepEqual(report.models.map(m => m.maxCompletionTokensAdvertised), [40000, 2048]);
   assert(report.models.every(m => m.engineHint === 'Lemonade' && m.imageSupportEvidence.includes('labels')));
   assert.equal(report.skippedModels[0].id, 'speech');
   const synced = reconcile({}, empty(), [report], { maxTokens: 100000 });
   assert.deepEqual(models(synced).map(m => m.maxTokens), [40000, 2048]);
   assert.deepEqual(models(synced)[0].input, ['text', 'image']);
-  assert.equal(models(synced)[0].reasoning, false);
-  assert.equal(models(synced)[0].thinkingLevelMap, undefined);
-  assert(synced.warnings.some(w => w.reason.includes('accepted thinking controls')));
+  assert.equal(models(synced)[0].reasoning, true);
+  assert.deepEqual(models(synced)[0].thinkingLevelMap,
+    { off: 'none', minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: null });
+  assert.deepEqual(models(synced)[0].compat, { supportsReasoningEffort: false, thinkingFormat: 'qwen' });
+  assert(synced.warnings.some(w => w.reason.includes('Off disables thinking')));
 });
 
 test('Lemonade capability metadata is scoped and never borrows a router props record', async () => {
@@ -84,11 +86,14 @@ test('refresh clears stale managed effort maps and preserves exact overrides acr
   assert.equal(models(current)[0].reasoning, true);
   for (const labels of [['chat', 'vision', 'reasoning'], undefined, ['chat', 'vision', 'reasoning']]) {
     const report = await discover([chat({ id: 'Inkling-2-Mini', labels })], { chat_template: 'llama-compatible' });
-    assert.equal(report.models[0].thinkingProfile, null);
+    const enabled = Array.isArray(labels);
+    assert.equal(report.models[0].thinkingProfile, enabled ? 'lemonade-thinking-toggle' : null);
     current = reconcile(current.config, current.manifest, [report]);
-    assert.equal(models(current)[0].reasoning, false);
-    assert.equal(models(current)[0].thinkingLevelMap, undefined);
-    assert.equal(models(current)[0].compat?.supportsReasoningEffort, undefined);
+    assert.equal(models(current)[0].reasoning, enabled);
+    assert.equal(models(current)[0].thinkingLevelMap?.high, enabled ? 'high' : undefined);
+    assert.equal(models(current)[0].thinkingLevelMap?.max, enabled ? null : undefined);
+    assert.equal(models(current)[0].compat?.supportsReasoningEffort, enabled ? false : undefined);
+    assert.equal(models(current)[0].compat?.chatTemplateKwargs, undefined);
     const overridden = reconcile(current.config, current.manifest, [report], {
       thinkingOverrides: [{ endpoint, model: 'Inkling-2-Mini', profile: 'openai-effort' }],
     });
@@ -98,7 +103,8 @@ test('refresh clears stale managed effort maps and preserves exact overrides acr
     });
     assert.equal(models(refreshed)[0].reasoning, true);
     const cleared = reconcile(refreshed.config, refreshed.manifest, [report]);
-    assert.equal(models(cleared)[0].thinkingLevelMap, undefined);
+    assert.equal(models(cleared)[0].thinkingLevelMap?.high, enabled ? 'high' : undefined);
+    assert.equal(models(cleared)[0].compat?.supportsReasoningEffort, enabled ? false : undefined);
   }
 });
 
@@ -132,7 +138,8 @@ test('real HTTP discovery initializes a fresh catalogue and preserves custom set
     const model = Object.values(config.providers)[0].models[0];
     assert.deepEqual(model.input, ['text', 'image']);
     assert.equal(model.maxTokens, 40000);
-    assert.equal(model.reasoning, false);
+    assert.equal(model.reasoning, true);
+    assert.equal(model.compat.thinkingFormat, 'qwen');
     // A catalogue with no chat models must not adopt and delete user settings.
     await rm(join(root, 'models.json.local-lab-state.json'));
     catalogue = [chat({ id: 'speech', labels: ['transcription'] })];
