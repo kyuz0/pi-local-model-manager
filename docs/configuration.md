@@ -54,7 +54,14 @@ Thinking controls follow the detected engine and model family. For an alias or c
 }
 ```
 
-Profiles: `dwarfstar-qwen`, `gufo-qwen`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+Profiles: `dwarfstar-qwen`, `gufo-qwen`, `gufo-qwen4`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+
+Gufo's Qwen4-35B-A3B supports **Off**, **Low**, **High** and **XHigh**.
+Discovery selects these controls for that family on Gufo, including quantized
+model names. Off sends `enable_thinking: false`; the other choices send the
+corresponding `reasoning_effort` in `chat_template_kwargs`. These are engine and
+model-family defaults; existing custom settings and exact overrides take precedence.
+See [Gufo's Qwen4 controls](https://github.com/gufo-org/gufo/blob/816c2f8a698f787b4bbdb8d928add81c500f1dc9/docs/models/qwen4-35b-a3b.md#decoding-and-thinking).
 
 Gufo's Inkling-2-Mini mapping sends `reasoning_effort`: `none` for Pi's **Off**,
 then `minimal`, `low`, `medium`, `high`, `xhigh` and `max` for the corresponding
