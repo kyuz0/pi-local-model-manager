@@ -1,4 +1,5 @@
 // Engine/template controls: docs/configuration.md#thinking-controls.
+import { lemonadeMetadata } from './lemonade.mjs';
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const map = values => Object.fromEntries(levels.map(level => [level, values[level] ?? null]));
 const effortCompat = { supportsReasoningEffort: true, thinkingFormat: 'openai' };
@@ -52,6 +53,12 @@ export function validateThinkingOverrides(value = []) {
 }
 
 export function discoverThinking(model, props, singleModel) {
+  const lemonade = lemonadeMetadata(model);
+  if (lemonade) return {
+    support: lemonade.reasoning, profile: lemonade.reasoning === false ? 'disabled' : null,
+    evidence: lemonade.reasoning === null ? 'unknown; Lemonade supplied no valid capability labels' : '/v1/models.labels.reasoning (Lemonade)',
+    warning: lemonade.reasoning === false ? null : 'Lemonade does not advertise accepted thinking controls. Set an exact endpoint/model override to configure them.',
+  };
   if (model.owned_by === 'radiance') {
     const caps = model.capabilities;
     if (caps?.reasoning === false) return {

@@ -27,6 +27,19 @@ If Radiance reports an architecture name such as `qwen4exp`, start it with
 actually loaded. Cockpit supplies this from its selected model. Discovery cannot
 recover an exact model or quantization from a generic `/models/model.rad` path.
 
+## Lemonade
+
+Set `ports` to `13305` (or your Lemonade server's port), then refresh the catalogue.
+Lemonade's `/v1/models` endpoint supplies model IDs, context limits and capability
+labels. Vision-capable models accept images; models explicitly labelled for
+transcription, embeddings, image generation or other non-chat tasks stay out of
+the chat picker. Discovery respects the smallest advertised output limit.
+
+The `reasoning` label identifies reasoning support but does not specify accepted
+thinking parameters. Discovery reports that capability and leaves automatic
+thinking controls disabled. Use an exact endpoint/model override below when you
+know which controls your server accepts. Existing custom settings are preserved.
+
 ## Thinking controls
 
 Thinking controls follow the detected engine and model family. For an alias or custom server, add an exact override:
