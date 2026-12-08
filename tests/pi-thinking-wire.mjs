@@ -64,6 +64,27 @@ try {
   ]);
   assert(bodies.every(body => !('reasoning_effort' in body)));
   console.log('PASS: installed Pi sends Gufo Qwen4 Off/Low/High/XHigh as the verified template controls.');
+  bodies.length = 0;
+  const vllmReport = await probe(endpoint, { fetchImpl: async url => url.endsWith('/props')
+    ? new Response(null, { status: 404 }) : Response.json({ data: [
+      { id: 'deepseek-v4.1-flash-strix', owned_by: 'vllm', max_model_len: 262144 },
+    ] }) });
+  const vllmProvider = Object.values(reconcile({}, { version: 1, entries: {} }, [vllmReport]).config.providers)[0];
+  const vllmModel = { ...vllmProvider.models[0], provider: id, api: vllmProvider.api,
+    baseUrl: vllmProvider.baseUrl, compat: { ...vllmProvider.compat, ...vllmProvider.models[0].compat } };
+  assert.deepEqual(vllmModel.input, ['text', 'image']);
+  for (const reasoning of ['off', 'low', 'high', 'xhigh', 'max']) {
+    const result = await streamSimple(vllmModel, {
+      messages: [{ role: 'user', content: 'test', timestamp: Date.now() }],
+    }, { apiKey: 'synthetic-fixture-key', reasoning, maxTokens: 8 }).result();
+    assert.equal(result.stopReason, 'stop', result.errorMessage);
+  }
+  assert.deepEqual(bodies.map(body => body.chat_template_kwargs), [
+    { enable_thinking: false },
+    ...['low', 'high', 'xhigh', 'max'].map(reasoning_effort => ({ enable_thinking: true, reasoning_effort })),
+  ]);
+  assert(bodies.every(body => !('reasoning_effort' in body)));
+  console.log('PASS: installed Pi sends vLLM DeepSeek V4.1 Off/Low/High/XHigh/Max as template controls.');
 } finally {
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));

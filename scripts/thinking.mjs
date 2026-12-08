@@ -1,5 +1,6 @@
 // Engine/template controls: docs/configuration.md#thinking-controls.
 import { lemonadeMetadata } from './lemonade.mjs';
+import { vllmDeepseek41Flash } from './vllm.mjs';
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const map = values => Object.fromEntries(levels.map(level => [level, values[level] ?? null]));
 const effortCompat = { supportsReasoningEffort: true, thinkingFormat: 'openai' };
@@ -33,6 +34,13 @@ export const thinkingProfiles = Object.freeze({
     supportsReasoningEffort: false, thinkingFormat: 'qwen',
   }),
   'openai-effort': profile(map({ off: 'none', low: 'low', medium: 'medium', high: 'high', max: 'max' }), effortCompat),
+  'vllm-deepseek41': profile(map({ off: 'none', low: 'low', high: 'high', xhigh: 'xhigh', max: 'max' }), {
+    supportsReasoningEffort: false, thinkingFormat: 'chat-template',
+    chatTemplateKwargs: {
+      enable_thinking: { $var: 'thinking.enabled' },
+      reasoning_effort: { $var: 'thinking.effort', omitWhenOff: true },
+    },
+  }),
 });
 
 export function validateThinkingOverrides(value = []) {
@@ -57,6 +65,11 @@ export function validateThinkingOverrides(value = []) {
 }
 
 export function discoverThinking(model, props, singleModel) {
+  if (vllmDeepseek41Flash(model)) return {
+    support: true, profile: 'vllm-deepseek41',
+    evidence: 'vllm endpoint metadata + DeepSeek V4.1 Flash family default; deployed build/template unverified',
+    warning: 'Using a vLLM/DeepSeek V4.1 Flash thinking default; deployed build/template is unverified. Existing custom settings or an exact endpoint/model override take precedence.',
+  };
   const lemonade = lemonadeMetadata(model);
   if (lemonade) return {
     support: lemonade.reasoning,

@@ -101,6 +101,7 @@ export function reconcile(config, manifest, reports, { adoptLocal = false, maxTo
           continue;
         }
         if (model.imageSupport === null || model.imageSupport === undefined) warnings.push({ provider: destination, endpoint: report.endpoint, model: model.id, reason: 'Image support unknown; emitted text-only input' });
+        if (model.imageSupportWarning) warnings.push({ provider: destination, endpoint: report.endpoint, model: model.id, reason: model.imageSupportWarning });
         const old = previous?.models?.find(m => m.id === model.id);
         let generatedModel = { ...old, id: model.id, name: old?.name && old.name !== model.id ? old.name : model.displayName ?? model.id, contextWindow: model.contextWindow,
           maxTokens: Math.min(maxTokens, model.contextWindow, model.maxCompletionTokensAdvertised ?? maxTokens),

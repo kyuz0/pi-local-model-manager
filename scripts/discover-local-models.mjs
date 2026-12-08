@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { discoverThinking } from './thinking.mjs';
 import { lemonadeMetadata } from './lemonade.mjs';
+import { vllmDeepseek41Flash } from './vllm.mjs';
 
 export function expandTargets(host, ports) {
   if (!host || /[\s/@?#]/.test(host)) throw new Error('Supply a hostname or IP address');
@@ -82,7 +83,9 @@ export async function probe(url, options = {}) {
       const radianceVision = radiance && typeof m.capabilities?.image === 'boolean';
       const lemonade = lemonadeMetadata(m);
       const lemonadeVision = typeof lemonade?.image === 'boolean';
-      const vision = radianceVision ? m.capabilities.image : lemonadeVision ? lemonade.image : hasServerVision ? props.modalities.vision : modelVision(m);
+      const advertisedVision = radianceVision ? m.capabilities.image : lemonadeVision ? lemonade.image : hasServerVision ? props.modalities.vision : modelVision(m);
+      const familyVision = advertisedVision === null && vllmDeepseek41Flash(m);
+      const vision = familyVision ? true : advertisedVision;
       const thinking = discoverThinking(m, props, body.data.length === 1);
       const outputCaps = [m.max_output_tokens, m.max_completion_tokens, m.top_provider?.max_completion_tokens]
         .map(positive).filter(value => value !== null);
@@ -93,7 +96,7 @@ export async function probe(url, options = {}) {
         containerQuantization: typeof engine?.quant === 'string' ? engine.quant : null,
         metadataEvidence: engine ? '/server_info.engine (matching served model); container quantization may describe mixed weights incompletely' : null,
         availability: m.state ?? m.status?.value ?? 'unknown',
-        engineHint: lemonade ? 'Lemonade' : radiance ? 'Radiance' : m.owned_by === 'ds4.c' ? 'DwarfStar-family (build unverified)' : m.owned_by === 'gufo' ? 'Gufo (build unverified)' : serverContext ? 'llama.cpp-compatible props' : 'unknown',
+        engineHint: lemonade ? 'Lemonade' : radiance ? 'Radiance' : m.owned_by === 'vllm' ? 'vLLM (build unverified)' : m.owned_by === 'ds4.c' ? 'DwarfStar-family (build unverified)' : m.owned_by === 'gufo' ? 'Gufo (build unverified)' : serverContext ? 'llama.cpp-compatible props' : 'unknown',
         thinkingSupport: thinking.support,
         thinkingProfile: thinking.profile,
         thinkingLevelMap: thinking.levelMap,
@@ -103,7 +106,8 @@ export async function probe(url, options = {}) {
         contextEvidence: serverContext ? '/props.default_generation_settings.n_ctx (single-server metadata; model mapping unverified)' : positive(m.context_length) ? '/v1/models.context_length (server-advertised)' : positive(m.max_model_len) ? '/v1/models.max_model_len (server-advertised)' : 'unknown',
         trainedContext: positive(engine?.n_ctx_train) ?? positive(m.meta?.n_ctx_train),
         imageSupport: vision,
-        imageSupportEvidence: radianceVision ? '/v1/models.capabilities.image' : lemonadeVision ? '/v1/models.labels.vision (Lemonade)' : hasServerVision ? '/props.modalities.vision' : vision !== null ? '/v1/models.architecture.input_modalities (server-advertised)' : 'unknown; server supplied no supported vision metadata',
+        imageSupportEvidence: familyVision ? 'vllm endpoint metadata + DeepSeek V4.1 Flash family default; deployed vision configuration unverified' : radianceVision ? '/v1/models.capabilities.image' : lemonadeVision ? '/v1/models.labels.vision (Lemonade)' : hasServerVision ? '/props.modalities.vision' : vision !== null ? '/v1/models.architecture.input_modalities (server-advertised)' : 'unknown; server supplied no supported vision metadata',
+        imageSupportWarning: familyVision ? 'Image input uses a vLLM/DeepSeek V4.1 Flash family default; deployed vision configuration is unverified and must have vision enabled.' : null,
         maxCompletionTokensAdvertised: outputCaps.length ? Math.min(...outputCaps) : null,
         supportedParameters: Array.isArray(m.supported_parameters) ? m.supported_parameters.filter(p => typeof p === 'string') : null,
         apiCompatibility: 'model-list only; inference unverified',
@@ -114,8 +118,7 @@ export async function probe(url, options = {}) {
       report.models.forEach((m, i) => {
         m.contextWindow = positive(body.data[i].context_length) ?? positive(body.data[i].max_model_len);
         m.contextEvidence = m.contextWindow ? '/v1/models (server-advertised)' : 'unknown; /props model mapping ambiguous';
-        // Per-model advertised modalities remain valid when generic props are ambiguous.
-        m.imageSupport = body.data[i].owned_by === 'radiance' && typeof body.data[i].capabilities?.image === 'boolean' ? body.data[i].capabilities.image : modelVision(body.data[i]);
+        // Vision was already resolved per model; generic props were ignored.
       });
     }
     report.skippedModels = body.data.flatMap(m => {

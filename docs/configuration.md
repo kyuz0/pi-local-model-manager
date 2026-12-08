@@ -44,6 +44,23 @@ server's default unchanged; use **Off** to turn thinking off.
 
 ## Thinking controls
 
+### vLLM DeepSeek V4.1 Flash
+
+For vLLM endpoints serving DeepSeek V4.1 Flash, discovery enables image input
+and **Off**, **Low**, **High**, **XHigh** and **Max** thinking controls. Off sends
+`enable_thinking: false`; the other choices send `enable_thinking: true` and
+`reasoning_effort` in `chat_template_kwargs`. Minimal and Medium are hidden.
+See the [vLLM recipe](https://github.com/vllm-project/recipes/blob/main/models/deepseek-ai/DeepSeek-V4.1-Flash.yaml).
+
+These are engine/model-family defaults when the model list omits capabilities;
+discovery reports their assumed provenance. Advertised image metadata takes
+precedence. The server must have vision enabled; a text-only deployment that
+does not advertise this restriction cannot be distinguished automatically.
+The served name must identify DeepSeek V4.1 Flash; aliases can use the
+`vllm-deepseek41` thinking override. Custom thinking settings take precedence.
+
+### Overrides
+
 Thinking controls follow the detected engine and model family. For an alias or custom server, add an exact override:
 
 ```json
@@ -54,7 +71,7 @@ Thinking controls follow the detected engine and model family. For an alias or c
 }
 ```
 
-Profiles: `dwarfstar-qwen`, `gufo-qwen`, `gufo-qwen4`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+Profiles: `dwarfstar-qwen`, `gufo-qwen`, `gufo-qwen4`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `vllm-deepseek41`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
 
 Gufo's Qwen4-35B-A3B supports **Off**, **Low**, **High** and **XHigh**.
 Discovery selects these controls for that family on Gufo, including quantized
