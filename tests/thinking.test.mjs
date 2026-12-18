@@ -42,7 +42,29 @@ test('DeepSeek defaults use named effort controls and account for engine differe
     for (const [level, value] of Object.entries(levels)) assert.equal(m.thinkingLevelMap[level], value);
   }
   assert.equal(thinkingConfig('dwarfstar-deepseek-v4', undefined, 393216).thinkingLevelMap.max, 'max');
-  assert.equal((await report([metadata('deepseek-v4.1-flash', 'gufo')])).models[0].thinkingProfile, null);
+  assert.equal((await report([metadata('deepseek-v4.1-flash', 'gufo')])).models[0].thinkingProfile, 'gufo-deepseek41');
+});
+
+test('Gufo DeepSeek V4.1 Flash upgrades only generated defaults and matches the exact family', async () => {
+  const id = 'deepseek-v4.1-flash-gufo';
+  const r = await report([{ id, owned_by: 'gufo', context_length: 1048576,
+    architecture: { input_modalities: ['text', 'image'] } }]);
+  const old = structuredClone(r);
+  old.models[0].thinkingProfile = null;
+  const previous = reconcile({}, state(), [old]);
+  assert.equal(provider(previous).models[0].reasoning, false);
+  const result = reconcile(previous.config, previous.manifest, [r]);
+  assert.deepEqual(result.conflicts, []);
+  assert.equal(provider(result).models[0].reasoning, true);
+  assert.deepEqual(reconcile(result.config, result.manifest, [r]).changes, []);
+  const disabled = reconcile(previous.config, previous.manifest, [r], {
+    thinkingOverrides: [{ endpoint, model: id, profile: 'disabled' }],
+  });
+  assert.equal(provider(disabled).models[0].reasoning, false);
+  for (const entry of [metadata(id, 'unknown'), metadata('DeepSeek-V4.1-Flashy', 'gufo'),
+    metadata('DeepSeek-V4.10-Flash', 'gufo'), metadata('DeepSeek-V4.1-Pro', 'gufo')]) {
+    assert.notEqual((await report([entry])).models[0].thinkingProfile, 'gufo-deepseek41');
+  }
 });
 
 test('Gufo Qwen4 exposes its distinct efforts without borrowing Qwen3.8 modes', async () => {

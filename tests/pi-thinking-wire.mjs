@@ -65,6 +65,23 @@ try {
   assert(bodies.every(body => !('reasoning_effort' in body)));
   console.log('PASS: installed Pi sends Gufo Qwen4 Off/Low/High/XHigh as the verified template controls.');
   bodies.length = 0;
+  const dsReport = await probe(endpoint, { fetchImpl: async url => Response.json(url.endsWith('/props') ? {} : {
+    data: [{ id: 'deepseek-v4.1-flash-gufo', owned_by: 'gufo', context_length: 1048576,
+      architecture: { input_modalities: ['text', 'image'] } }],
+  }) });
+  const dsProvider = Object.values(reconcile({}, { version: 1, entries: {} }, [dsReport]).config.providers)[0];
+  const dsModel = { ...dsProvider.models[0], provider: id, api: dsProvider.api,
+    baseUrl: dsProvider.baseUrl, compat: { ...dsProvider.compat, ...dsProvider.models[0].compat } };
+  for (const reasoning of ['off', 'low', 'high', 'max']) {
+    const result = await streamSimple(dsModel, {
+      messages: [{ role: 'user', content: 'test', timestamp: Date.now() }],
+    }, { apiKey: 'synthetic-fixture-key', reasoning, maxTokens: 8 }).result();
+    assert.equal(result.stopReason, 'stop', result.errorMessage);
+  }
+  assert.deepEqual(bodies.map(body => body.reasoning_effort), ['none', 'low', 'high', 'max']);
+  assert(bodies.every(body => !('chat_template_kwargs' in body)));
+  console.log('PASS: installed Pi sends Gufo DeepSeek V4.1 Flash Off/Low/High/Max as reasoning_effort.');
+  bodies.length = 0;
   const vllmReport = await probe(endpoint, { fetchImpl: async url => url.endsWith('/props')
     ? new Response(null, { status: 404 }) : Response.json({ data: [
       { id: 'deepseek-v4.1-flash-strix', owned_by: 'vllm', max_model_len: 262144 },
