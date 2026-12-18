@@ -71,7 +71,12 @@ Thinking controls follow the detected engine and model family. For an alias or c
 }
 ```
 
-Profiles: `dwarfstar-qwen`, `gufo-qwen`, `gufo-qwen4`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-inkling2`, `vllm-deepseek41`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+Profiles: `dwarfstar-qwen`, `gufo-qwen`, `gufo-qwen4`, `llama-qwen`, `llama-thinking-toggle`, `lemonade-thinking-toggle`, `dwarfstar-deepseek-v4`, `dwarfstar-deepseek41`, `gufo-deepseek-v4`, `gufo-deepseek41`, `gufo-inkling2`, `vllm-deepseek41`, `openai-effort`, `disabled`. An optional `thinkingLevelMap` supplies custom levels. Preview shows the selected profile; custom settings survive refresh.
+
+For DeepSeek V4.1 Flash on Gufo, choose **Off**, **Low**, **High** or **Max**.
+Pi sends [Gufo's `reasoning_effort` parameter](https://github.com/gufo-org/gufo/blob/c543aa5245a3a2a04f725e34dc98f5685c793cc0/docs/server.md#reasoning-controls).
+The three enabled levels match [Gufo's distinct effort budgets](https://github.com/gufo-org/gufo/blob/c543aa5245a3a2a04f725e34dc98f5685c793cc0/src/models/deepseek41flash/chat_template.cpp#L30-L45).
+For an existing model, run `/local-models refresh` and select it again with `/model`.
 
 Gufo's Qwen4-35B-A3B supports **Off**, **Low**, **High** and **XHigh**.
 Discovery selects these controls for that family on Gufo, including quantized

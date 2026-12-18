@@ -1,6 +1,6 @@
 // Engine/template controls: docs/configuration.md#thinking-controls.
 import { lemonadeMetadata } from './lemonade.mjs';
-import { vllmDeepseek41Flash } from './vllm.mjs';
+import { deepseek41Flash, vllmDeepseek41Flash } from './vllm.mjs';
 const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const map = values => Object.fromEntries(levels.map(level => [level, values[level] ?? null]));
 const effortCompat = { supportsReasoningEffort: true, thinkingFormat: 'openai' };
@@ -24,6 +24,8 @@ export const thinkingProfiles = Object.freeze({
   'gufo-qwen': profile(qwen, templateCompat),
   'gufo-qwen4': profile(map({ off: 'none', low: 'low', high: 'high', xhigh: 'xhigh' }), templateCompat),
   'gufo-deepseek-v4': profile(map({ off: 'none', low: 'low', high: 'high', max: 'max' }), templateCompat),
+  // Gufo maps V4.1 Flash to three distinct enabled budgets (50, 75, 100).
+  'gufo-deepseek41': profile(map({ off: 'none', low: 'low', high: 'high', max: 'max' }), effortCompat),
   'gufo-inkling2': profile(map({ off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }), effortCompat),
   'llama-qwen': profile(qwen, templateCompat),
   'llama-thinking-toggle': profile(map({ off: 'none', high: 'high' }), {
@@ -116,6 +118,7 @@ export function discoverThinking(model, props, singleModel) {
   else if (engine === 'gufo' && qwen4) selected = 'gufo-qwen4';
   else if (engine === 'dwarfstar' && advertised && deepseek41) selected = 'dwarfstar-deepseek41';
   else if (engine === 'dwarfstar' && advertised && deepseek4) selected = 'dwarfstar-deepseek-v4';
+  else if (engine === 'gufo' && deepseek41Flash(model)) selected = 'gufo-deepseek41';
   else if (engine === 'gufo' && deepseek4) selected = 'gufo-deepseek-v4';
   else if (engine === 'gufo' && inkling2) selected = 'gufo-inkling2';
   else if (engine === 'llama' && /qwen[._-]?3[-_]\d+(?:\.\d+)?b(?:[^a-z0-9]|$)/.test(name) && !/instruct|thinking|coder|2507/.test(name)) selected = 'llama-thinking-toggle';

@@ -51,6 +51,24 @@ test('fresh Gufo Qwen4 startup exposes Off, Low, High and XHigh through the conf
  assert.equal(model.contextWindow, 1048576);
  assert.deepEqual(model.input, ['text', 'image']);
 }));
+test('fresh Gufo DeepSeek V4.1 Flash startup exposes Off, Low, High and Max through the configured gateway', async () => setup(async root => {
+ const gateway = 'http://127.0.0.1:19431/r/local-{port}';
+ await writeFile(join(root, 'local-pi-models.json'), JSON.stringify({ host: 'local-model.internal', ports: '8000', gateway }));
+ await initializeModels(root, { scanModels: async (targets, options) => {
+   assert.deepEqual(targets, [endpoint]);
+   return [await probe(endpoint, { ...options, fetchImpl: async url => Response.json(url.endsWith('/props') ? {} : { data: [{ id: 'deepseek-v4.1-flash-gufo', owned_by: 'gufo', context_length: 1048576, architecture: { input_modalities: ['text', 'image'] } }] }) })];
+ }, log: () => {} });
+ const config = JSON.parse(await readFile(join(root, 'models.json'), 'utf8'));
+ const provider = Object.values(config.providers)[0];
+ assert.equal(provider.baseUrl, 'http://127.0.0.1:19431/r/local-8000/v1');
+ const model = provider.models[0];
+ assert.equal(model.reasoning, true);
+ assert.equal(model.compat.thinkingFormat, 'openai');
+ assert.equal(model.compat.supportsReasoningEffort, true);
+ assert.deepEqual(model.thinkingLevelMap, { off: 'none', minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' });
+ assert.equal(model.contextWindow, 1048576);
+ assert.deepEqual(model.input, ['text', 'image']);
+}));
 test('unknown context cannot produce a supposedly ready fresh catalogue',async()=>setup(async root=>{
  await assert.rejects(initializeModels(root,{scanModels:async()=>[{...report,models:[{id:'unknown',contextWindow:null}]}],log:()=>{}}),/context limit/);
 }));
