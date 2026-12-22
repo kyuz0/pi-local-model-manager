@@ -14,6 +14,8 @@ Settings live in `local-pi-models.json` inside Pi's agent directory:
 
 Refresh preserves unrelated providers, reports configuration conflicts and creates a private backup. Unreachable servers retain their last known entries. Closed ports and empty inventories remove extension-managed entries.
 
+After changing ports, use `/local-models preview` to see which entries will be removed, then `/local-models refresh` to apply the change. Refresh and launcher startup remove unchanged managed entries for ports dropped from the same host. Ownership and the last generated settings are recorded in `models.json.local-lab-state.json`. Edited entries are kept. Select the new endpoint with `/model` if the old one was active.
+
 ## Radiance
 
 Radiance discovery reads the model's advertised image support and accepted thinking

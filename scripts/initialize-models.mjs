@@ -10,9 +10,10 @@ import { modelBaseUrl, syncFile } from './sync-local-models.mjs';
 
 export async function initializeModels(agentDir, { preview = false, scanModels = scan, log = console.log } = {}) {
   const settings = await readSettings(join(agentDir, 'local-pi-models.json'));
-  const reports = await scanModels(expandTargets(settings.host, settings.ports), { gateway: settings.gateway });
+  const configuredTargets = expandTargets(settings.host, settings.ports);
+  const reports = await scanModels(configuredTargets, { gateway: settings.gateway });
   const target = join(agentDir, 'models.json');
-  const result = await syncFile(target, reports, { write: !preview, adoptLocal: true,
+  const result = await syncFile(target, reports, { write: !preview, adoptLocal: true, configuredTargets,
     maxTokens: settings.maxTokens,
     ...(settings.thinkingOverrides !== undefined ? { thinkingOverrides: settings.thinkingOverrides } : {}) });
   log(formatResult(result));

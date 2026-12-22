@@ -24,7 +24,7 @@ export function modelBaseUrl(report) {
   return (report.gateway ? gatewayEndpoint(report.endpoint, report.gateway) : report.endpoint) + '/v1';
 }
 
-export function reconcile(config, manifest, reports, { adoptLocal = false, maxTokens = DEFAULT_MAX_TOKENS, thinkingOverrides = [] } = {}) {
+export function reconcile(config, manifest, reports, { adoptLocal = false, configuredTargets, maxTokens = DEFAULT_MAX_TOKENS, thinkingOverrides = [] } = {}) {
   if (!object(config) || config.providers !== undefined && !object(config.providers)) throw new Error('Invalid models.json providers');
   if (!object(manifest) || manifest.version !== 1 || !object(manifest.entries)) throw new Error('Invalid ownership manifest');
   if (!Number.isSafeInteger(maxTokens) || maxTokens < 1) throw new Error('maxTokens must be a positive integer');
@@ -146,6 +146,24 @@ export function reconcile(config, manifest, reports, { adoptLocal = false, maxTo
       if (destination !== id) { delete next.providers[id]; delete state.entries[id]; }
       next.providers[destination] = generated;
       state.entries[destination] = { endpoint: report.endpoint, generated: structuredClone(generated), evidence: structuredClone(report.models), thinking };
+    }
+  }
+  // Only a full refresh of the saved port list defines the desired endpoints.
+  // A partial CLI scan must never retire other ports or contact excluded ones.
+  if (configuredTargets?.length && configuredTargets.length === seen.size &&
+      configuredTargets.every(endpoint => seen.has(endpoint))) {
+    const host = new URL(configuredTargets[0]).hostname;
+    for (const [id, entry] of Object.entries(state.entries)) {
+      const { endpoint, generated } = entry;
+      if (seen.has(endpoint) || typeof endpoint !== 'string' || id !== providerId(endpoint) ||
+          new URL(endpoint).hostname !== host || !object(generated)) continue;
+      if (!isDeepStrictEqual(next.providers[id], generated)) {
+        conflicts.push({ provider: id, reason: 'Existing or edited provider is user-owned; left unchanged' });
+        continue;
+      }
+      delete next.providers[id];
+      delete state.entries[id];
+      changes.push({ provider: id, endpoint, action: 'remove', reason: 'Port no longer configured' });
     }
   }
   return { config: next, manifest: state, changes, warnings, conflicts };
