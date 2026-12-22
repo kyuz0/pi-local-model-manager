@@ -91,6 +91,16 @@ choices. Inkling treats `none` as effort zero and may still produce reasoning;
 `xhigh` and `max` both select effort 0.99. See [Gufo's Inkling controls](https://gufo.blog/docs/development/models/inkling-2-mini#thinking)
 and its [template implementation](https://github.com/gufo-org/gufo/blob/270f5250b688b33b4f601b062138b9a46818d279/src/models/inkling2/text/chat_template.cpp#L50).
 
+## Mistral 5 Nano and Flash (NemoChonk)
+
+For DwarfStar models advertising `reasoning_effort`, select **Off**, **Low**,
+**High** or **Max**. The `-chat` alias keeps thinking disabled. B-Line
+(Xenithium) requires reasoning and exposes the advertised subset of **Low**,
+**High** and **Max**. Both engines default to High when no effort is specified.
+
+Run `/local-models refresh` and reselect the model with `/model` to update an
+existing generated entry. Explicit thinking overrides still take precedence.
+
 ## Launcher integration
 
 Container launchers can set `host` to `local-model.internal` and supply the allowed ports. To initialize the catalogue before opening Pi:
