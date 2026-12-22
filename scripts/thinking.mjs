@@ -108,6 +108,33 @@ export function discoverThinking(model, props, singleModel) {
   // This is a user-requested family default, not a discovered capability. A
   // served display name (DwarfStar's loaded GGUF name) takes priority over aliases.
   const name = (typeof model.name === 'string' && model.name || model.id).toLowerCase().replace(/\s+/g, '-');
+  const nemoChonk = /(?:^|[^a-z0-9])(?:mistral[._-]?5|nemochonk)[._-](?:flash|nano)(?:[^a-z0-9]|$)/i;
+  if (nemoChonk.test(name) || nemoChonk.test(model.id)) {
+    // DwarfStar gives all three IDs the same display name. The chat alias
+    // disables thinking before the server applies the requested effort.
+    if (engine === 'dwarfstar' && advertised) {
+      if (model.id.endsWith('-chat')) return {
+        support: false, profile: 'disabled', evidence: 'DwarfStar Mistral 5 chat alias', warning: null,
+      };
+      return {
+        support: true, profile: 'openai-effort', levelMap: map({ off: 'none', low: 'low', high: 'high', max: 'max' }),
+        evidence: 'DwarfStar reasoning_effort + Mistral 5 family default; deployed build unverified',
+        warning: 'Using DwarfStar Mistral 5 thinking defaults. The deployed build is unverified.',
+      };
+    }
+    // B-Line requires reasoning. Never send "none" or infer effort levels
+    // from the model name when the endpoint omits its supported values.
+    if (model.owned_by === 'xenithium') {
+      const efforts = model.reasoning_efforts;
+      if (Array.isArray(efforts) && efforts.every(e => typeof e === 'string')) {
+        const accepted = ['low', 'high', 'max'].filter(level => efforts.includes(level));
+        if (accepted.length) return {
+          support: true, profile: 'openai-effort', levelMap: map(Object.fromEntries(accepted.map(level => [level, level]))),
+          evidence: '/v1/models.reasoning_efforts (Xenithium)', warning: null,
+        };
+      }
+    }
+  }
   const qwen38 = /qwen[._-]?3[._-]8(?:[^0-9]|$)/.test(name);
   const qwen4 = /(?:^|[^a-z0-9])qwen[._-]?4[._-]35b[._-]a3b(?:[^a-z0-9]|$)/.test(name);
   const deepseek41 = /deepseek[._-]?v?4[._-]1(?:[^0-9]|$)/.test(name);

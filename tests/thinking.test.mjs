@@ -208,3 +208,37 @@ test('overrides validate exact loopback identities and reject invalid maps befor
   }
   assert.throws(() => validateThinkingOverrides([valid, valid]), /Duplicate/);
 });
+
+test('DwarfStar NemoChonk models keep the chat alias separate and upgrade managed defaults', async () => {
+  for (const size of ['nano', 'flash']) {
+    const models = ['', '-chat', '-reasoner'].map(suffix =>
+      metadata('mistral-5-' + size + suffix, 'ds4.c', { name: 'Mistral 5 ' + size }));
+    const r = await report(models);
+    const old = reconcile({}, state(), [{ ...r, models: r.models.map(m => ({ ...m, thinkingProfile: null })) }]);
+    const upgraded = reconcile(old.config, old.manifest, [r]);
+    const [base, chat, reasoner] = provider(upgraded).models;
+    assert.equal(chat.reasoning, false);
+    assert.equal(chat.thinkingLevelMap, undefined);
+    for (const m of [base, reasoner]) {
+      assert.equal(m.reasoning, true);
+      assert.deepEqual(m.thinkingLevelMap, { off: 'none', minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' });
+      assert.equal(m.compat.supportsReasoningEffort, true);
+    }
+    assert.deepEqual(reconcile(upgraded.config, upgraded.manifest, [r]).changes, []);
+    const override = { endpoint, model: base.id, profile: 'disabled' };
+    assert.equal(provider(reconcile({}, state(), [r], { thinkingOverrides: [override] })).models[0].reasoning, false);
+  }
+});
+
+test('Xenithium uses only advertised NemoChonk levels and never offers Off', async () => {
+  const nano = metadata('NemoChonk-Nano-95B-A7B', 'xenithium', { supported_parameters: undefined, reasoning_efforts: ['low', 'high'] });
+  const r = await report([nano]);
+  const m = provider(reconcile({}, state(), [r])).models[0];
+  assert.deepEqual(m.thinkingLevelMap, { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: null });
+  for (const unknown of [
+    { ...nano, owned_by: 'other' }, { ...nano, id: 'unrelated' },
+    { ...nano, reasoning_efforts: ['low', false] }, { ...nano, reasoning_efforts: [] },
+    metadata('mistral-5-flash', 'ds4.c', { supported_parameters: [] }),
+    metadata('mistral-5-nanobot', 'ds4.c'),
+  ]) assert.equal((await report([unknown])).models[0].thinkingProfile, null);
+});

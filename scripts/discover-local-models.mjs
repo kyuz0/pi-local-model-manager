@@ -96,7 +96,7 @@ export async function probe(url, options = {}) {
         containerQuantization: typeof engine?.quant === 'string' ? engine.quant : null,
         metadataEvidence: engine ? '/server_info.engine (matching served model); container quantization may describe mixed weights incompletely' : null,
         availability: m.state ?? m.status?.value ?? 'unknown',
-        engineHint: lemonade ? 'Lemonade' : radiance ? 'Radiance' : m.owned_by === 'vllm' ? 'vLLM (build unverified)' : m.owned_by === 'ds4.c' ? 'DwarfStar-family (build unverified)' : m.owned_by === 'gufo' ? 'Gufo (build unverified)' : serverContext ? 'llama.cpp-compatible props' : 'unknown',
+        engineHint: lemonade ? 'Lemonade' : radiance ? 'Radiance' : m.owned_by === 'xenithium' ? 'Xenithium (build unverified)' : m.owned_by === 'vllm' ? 'vLLM (build unverified)' : m.owned_by === 'ds4.c' ? 'DwarfStar-family (build unverified)' : m.owned_by === 'gufo' ? 'Gufo (build unverified)' : serverContext ? 'llama.cpp-compatible props' : 'unknown',
         thinkingSupport: thinking.support,
         thinkingProfile: thinking.profile,
         thinkingLevelMap: thinking.levelMap,
