@@ -139,3 +139,20 @@ test('refresh upgrades a managed former 4K default without replacing user settin
   assert.equal(next.config.providers[providerId(endpoint(8000))].models[0].maxTokens, 32768);
   assert.equal(next.changes[0].action, 'update');
 });
+
+test('a saved port list retires only unchanged generated entries on that host', () => {
+  const other = { ...found(9900), endpoint: 'http://127.0.0.1:9900' };
+  const manual = { baseUrl: endpoint(9000) + '/v1', models: [{ id: 'manual' }] };
+  const first = reconcile({ providers: { manual, remote } }, empty(), [found(7000), found(8000), found(8001), found(8002), other]);
+  const edited = providerId(endpoint(7000));
+  first.config.providers[edited].apiKey = 'my-key';
+  const reports = [found(8000), found(8001), { endpoint: endpoint(8080), status: 'timeout' }];
+  const configuredTargets = reports.map(r => r.endpoint);
+  const result = reconcile(first.config, first.manifest, reports, { configuredTargets });
+  assert.deepEqual(result.changes.map(c => c.provider), [providerId(endpoint(8002))]);
+  assert.deepEqual(result.conflicts.map(c => c.provider), [edited]);
+  const expected = structuredClone(first.config);
+  delete expected.providers[providerId(endpoint(8002))];
+  assert.deepEqual(result.config, expected);
+  assert.deepEqual(reconcile(first.config, first.manifest, reports.slice(0, 1), { configuredTargets }).config, first.config);
+});

@@ -86,7 +86,7 @@ export function registerLocalModels(pi, { getAgentDir, scanModels = scan, syncMo
         if (!ctx.isIdle()) throw new Error('Wait for the current Pi turn to finish before refreshing models');
         ctx.ui.notify(`Scanning ${targets.length} configured local endpoints…`, 'info');
         const reports = await scanModels(targets, { gateway: settings.gateway });
-        const result = await syncModels(target, reports, { write: action === 'refresh', adoptLocal: true, maxTokens: settings.maxTokens, ...(settings.thinkingOverrides !== undefined ? { thinkingOverrides: settings.thinkingOverrides } : {}) });
+        const result = await syncModels(target, reports, { write: action === 'refresh', adoptLocal: true, configuredTargets: targets, maxTokens: settings.maxTokens, ...(settings.thinkingOverrides !== undefined ? { thinkingOverrides: settings.thinkingOverrides } : {}) });
         written = action === 'refresh';
         show(formatResult(result));
         if (written) {
@@ -96,7 +96,11 @@ export function registerLocalModels(pi, { getAgentDir, scanModels = scan, syncMo
             const refreshed = await ctx.modelRegistry.refresh({ providers, allowNetwork: false, signal: AbortSignal.timeout(15000) });
             if (refreshed?.aborted || refreshed?.errors?.size) throw new Error('Pi model registry refresh did not complete; open /model to reload');
           }
-          ctx.ui.notify('Local model refresh complete. Use /model to select a model.', result.conflicts.length ? 'warning' : 'info');
+          if (result.changes.some(change => change.action === 'remove' && change.provider === ctx.model?.provider)) {
+            ctx.ui.notify('The active endpoint was removed. Use /model to select a model before continuing.', 'warning');
+          } else {
+            ctx.ui.notify('Local model refresh complete. Use /model to select a model.', result.conflicts.length ? 'warning' : 'info');
+          }
         }
       } catch (error) {
         ctx.ui.notify(`${written ? 'models.json was saved, but Pi reload failed: ' : 'Local model refresh failed: '}${error.message}`, 'error');

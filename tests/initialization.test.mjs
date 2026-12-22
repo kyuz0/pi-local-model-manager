@@ -122,3 +122,13 @@ test('B-Line Nano startup keeps vision and offers Low, High and Max through the 
   assert.deepEqual(m.thinkingLevelMap, { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' });
   assert.equal(m.compat.supportsReasoningEffort, true);
 }));
+
+test('launcher initialization reconciles saved ports even when the new model already exists', async () => setup(async root => {
+ const scanModels = async targets => targets.map(endpoint => ({ ...report, endpoint }));
+ for (const ports of ['8000,8001', '8001']) {
+   await writeFile(join(root, 'local-pi-models.json'), JSON.stringify({ host: 'local-model.internal', ports }));
+   await initializeModels(root, { scanModels, log: () => {} });
+   const { providers } = JSON.parse(await readFile(join(root, 'models.json')));
+   assert.deepEqual(Object.values(providers).map(p => p.baseUrl), ports.split(',').map(p => 'http://local-model.internal:' + p + '/v1'));
+ }
+}));

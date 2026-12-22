@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { providerId, syncFile } from '../scripts/sync-local-models.mjs';
 import { registerLocalModels } from '../scripts/local-models-command.mjs';
 
 async function setup(overrides = {}) {
@@ -24,7 +25,7 @@ test('command refresh scans configured ranges, adopts local entries and reloads 
     await s.run('refresh');
     assert.equal(s.scans[0].length, 20);
     assert.equal(s.syncs[0].target, join(s.root, 'models.json'));
-    assert.deepEqual(s.syncs[0].options, { write: true, adoptLocal: true, maxTokens: 32768 });
+    assert.deepEqual(s.syncs[0].options, { write: true, adoptLocal: true, configuredTargets: s.scans[0], maxTokens: 32768 });
     assert.deepEqual(s.refreshes[0].providers, ['endpoint-id', 'old-label']);
     assert.equal(s.refreshes[0].allowNetwork, false);
     assert.ok(s.refreshes[0].signal);
@@ -107,4 +108,33 @@ test('host integration can select its gateway and ports without changing default
   assert.deepEqual(s.scans[0], ['http://local-model.internal:8000', 'http://local-model.internal:8001']);
   assert.equal(s.syncs[0].options.maxTokens, 32768);
  } finally { await s.close(); }
+});
+
+test('changing ports previews and removes the old managed provider from the file and live picker', async () => {
+  const s = await setup({
+    scanModels: async targets => targets.map(endpoint => ({
+      endpoint, status: 'model-list', models: [{ id: 'same-model', contextWindow: 8192, imageSupport: false }],
+    })),
+    syncModels: syncFile,
+  });
+  try {
+    const target = join(s.root, 'models.json');
+    const old = providerId('http://localhost:18972'), current = providerId('http://localhost:8000');
+    await s.run('ports 18972');
+    await s.run('refresh');
+    const before = await readFile(target, 'utf8');
+    s.ctx.model = { provider: old };
+    await s.run('ports 8000');
+    await s.run('preview');
+    assert.equal(await readFile(target, 'utf8'), before);
+    assert.match(s.messages.at(-1), /remove: .*localhost:18972/);
+    await s.run('refresh');
+    assert.deepEqual(Object.keys(JSON.parse(await readFile(target)).providers), [current]);
+    assert.deepEqual(Object.keys(JSON.parse(await readFile(target + '.local-lab-state.json')).entries), [current]);
+    assert.match(s.notifications.at(-1)[0], /active endpoint was removed.*\/model/);
+    assert.equal(s.notifications.at(-1)[1], 'warning');
+    assert.deepEqual(new Set(s.refreshes.at(-1).providers), new Set([old, current]));
+    await s.run('refresh');
+    assert.equal(s.refreshes.length, 2);
+  } finally { await s.close(); }
 });
