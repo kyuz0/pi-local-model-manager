@@ -132,3 +132,22 @@ test('launcher initialization reconciles saved ports even when the new model alr
    assert.deepEqual(Object.values(providers).map(p => p.baseUrl), ports.split(',').map(p => 'http://local-model.internal:' + p + '/v1'));
  }
 }));
+
+test('B-Line Qwen4 startup retains long context, vision and advertised reasoning through the gateway', async () => setup(async root => {
+  const gateway = 'http://127.0.0.1:19431/r/local-{port}';
+  await writeFile(join(root, 'local-pi-models.json'), JSON.stringify({ host: 'local-model.internal', ports: '8000', gateway }));
+  await initializeModels(root, { scanModels: async (targets, options) => [await probe(targets[0], {
+    ...options, fetchImpl: async url => url.endsWith('/props') ? new Response(null, { status: 404 }) : Response.json({ data: [{
+      id: 'qwen4-35b-a3b', owned_by: 'xenithium', max_model_len: 1048576,
+      reasoning_efforts: ['off', 'low', 'high', 'xhigh'], default_reasoning_effort: 'high',
+      architecture: { input_modalities: ['text', 'image', 'video'] },
+    }] }),
+  })], log: () => {} });
+  const [p] = Object.values(JSON.parse(await readFile(join(root, 'models.json'), 'utf8')).providers);
+  assert.equal(p.baseUrl, 'http://127.0.0.1:19431/r/local-8000/v1');
+  const [m] = p.models;
+  assert.equal(m.contextWindow, 1048576);
+  assert.deepEqual(m.input, ['text', 'image']);
+  assert.equal(m.reasoning, true);
+  assert.deepEqual(Object.values(m.thinkingLevelMap).filter(Boolean), ['off', 'low', 'high', 'xhigh']);
+}));

@@ -93,6 +93,14 @@ choices. Inkling treats `none` as effort zero and may still produce reasoning;
 `xhigh` and `max` both select effort 0.99. See [Gufo's Inkling controls](https://gufo.blog/docs/development/models/inkling-2-mini#thinking)
 and its [template implementation](https://github.com/gufo-org/gufo/blob/270f5250b688b33b4f601b062138b9a46818d279/src/models/inkling2/text/chat_template.cpp#L50).
 
+## B-Line (Xenithium)
+
+Discovery reads each model's `reasoning_efforts` from `/v1/models`, including
+models served under aliases. Pi offers the advertised levels it supports and
+sends the selected value as a top-level `reasoning_effort`. For example,
+a server advertising `off`, `low`, `high` and `xhigh` exposes those four choices.
+Run `/local-models refresh` and reselect the model to update an existing entry.
+
 ## Mistral 5 Nano and Flash (NemoChonk)
 
 For DwarfStar models advertising `reasoning_effort`, select **Off**, **Low**,

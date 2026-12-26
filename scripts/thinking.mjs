@@ -67,6 +67,20 @@ export function validateThinkingOverrides(value = []) {
 }
 
 export function discoverThinking(model, props, singleModel) {
+  if (model.owned_by === 'xenithium') {
+    // B-Line advertises top-level reasoning_effort values per served model, including aliases.
+    const efforts = model.reasoning_efforts;
+    if (Array.isArray(efforts) && efforts.every(e => typeof e === 'string')) {
+      const accepted = levels.filter(level => efforts.includes(level));
+      if (accepted.some(level => level !== 'off')) return {
+        support: true, profile: 'openai-effort',
+        levelMap: map(Object.fromEntries(accepted.map(level => [level, level]))),
+        evidence: '/v1/models.reasoning_efforts (Xenithium)', warning: null,
+      };
+    }
+    return { support: null, profile: null, evidence: 'B-Line effort levels unknown',
+      warning: 'B-Line did not advertise usable reasoning levels. Set an exact endpoint/model override if needed.' };
+  }
   if (vllmDeepseek41Flash(model)) return {
     support: true, profile: 'vllm-deepseek41',
     evidence: 'vllm endpoint metadata + DeepSeek V4.1 Flash family default; deployed build/template unverified',
@@ -109,31 +123,18 @@ export function discoverThinking(model, props, singleModel) {
   // served display name (DwarfStar's loaded GGUF name) takes priority over aliases.
   const name = (typeof model.name === 'string' && model.name || model.id).toLowerCase().replace(/\s+/g, '-');
   const nemoChonk = /(?:^|[^a-z0-9])(?:mistral[._-]?5|nemochonk)[._-](?:flash|nano)(?:[^a-z0-9]|$)/i;
-  if (nemoChonk.test(name) || nemoChonk.test(model.id)) {
+  const isNemo = nemoChonk.test(name) || nemoChonk.test(model.id);
+  if (isNemo && engine === 'dwarfstar' && advertised) {
     // DwarfStar gives all three IDs the same display name. The chat alias
     // disables thinking before the server applies the requested effort.
-    if (engine === 'dwarfstar' && advertised) {
-      if (model.id.endsWith('-chat')) return {
-        support: false, profile: 'disabled', evidence: 'DwarfStar Mistral 5 chat alias', warning: null,
-      };
-      return {
-        support: true, profile: 'openai-effort', levelMap: map({ off: 'none', low: 'low', high: 'high', max: 'max' }),
-        evidence: 'DwarfStar reasoning_effort + Mistral 5 family default; deployed build unverified',
-        warning: 'Using DwarfStar Mistral 5 thinking defaults. The deployed build is unverified.',
-      };
-    }
-    // B-Line requires reasoning. Never send "none" or infer effort levels
-    // from the model name when the endpoint omits its supported values.
-    if (model.owned_by === 'xenithium') {
-      const efforts = model.reasoning_efforts;
-      if (Array.isArray(efforts) && efforts.every(e => typeof e === 'string')) {
-        const accepted = ['low', 'high', 'max'].filter(level => efforts.includes(level));
-        if (accepted.length) return {
-          support: true, profile: 'openai-effort', levelMap: map(Object.fromEntries(accepted.map(level => [level, level]))),
-          evidence: '/v1/models.reasoning_efforts (Xenithium)', warning: null,
-        };
-      }
-    }
+    if (model.id.endsWith('-chat')) return {
+      support: false, profile: 'disabled', evidence: 'DwarfStar Mistral 5 chat alias', warning: null,
+    };
+    return {
+      support: true, profile: 'openai-effort', levelMap: map({ off: 'none', low: 'low', high: 'high', max: 'max' }),
+      evidence: 'DwarfStar reasoning_effort + Mistral 5 family default; deployed build unverified',
+      warning: 'Using DwarfStar Mistral 5 thinking defaults. The deployed build is unverified.',
+    };
   }
   const qwen38 = /qwen[._-]?3[._-]8(?:[^0-9]|$)/.test(name);
   const qwen4 = /(?:^|[^a-z0-9])qwen[._-]?4[._-]35b[._-]a3b(?:[^a-z0-9]|$)/.test(name);

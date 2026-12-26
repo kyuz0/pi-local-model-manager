@@ -236,9 +236,49 @@ test('Xenithium uses only advertised NemoChonk levels and never offers Off', asy
   const m = provider(reconcile({}, state(), [r])).models[0];
   assert.deepEqual(m.thinkingLevelMap, { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: null });
   for (const unknown of [
-    { ...nano, owned_by: 'other' }, { ...nano, id: 'unrelated' },
+    { ...nano, owned_by: 'other' },
     { ...nano, reasoning_efforts: ['low', false] }, { ...nano, reasoning_efforts: [] },
     metadata('mistral-5-flash', 'ds4.c', { supported_parameters: [] }),
     metadata('mistral-5-nanobot', 'ds4.c'),
   ]) assert.equal((await report([unknown])).models[0].thinkingProfile, null);
+});
+
+test('B-Line Qwen4 upgrades managed catalogues using only advertised effort levels', async () => {
+  const model = metadata('qwen4-35b-a3b', 'xenithium', {
+    supported_parameters: undefined, reasoning_efforts: ['off', 'low', 'high', 'xhigh'],
+  });
+  const unknown = await report([{ ...model, reasoning_efforts: undefined }]);
+  const old = reconcile({}, state(), [unknown]);
+  assert.equal(provider(old).models[0].reasoning, false);
+  const discovered = await report([model]);
+  const next = reconcile(old.config, old.manifest, [discovered]);
+  const row = provider(next).models[0];
+  assert.equal(row.reasoning, true);
+  assert.deepEqual(row.thinkingLevelMap, { off: 'off', minimal: null, low: 'low', medium: null, high: 'high', xhigh: 'xhigh', max: null });
+  assert.equal(row.compat.thinkingFormat, 'openai');
+  assert.equal(row.compat.supportsReasoningEffort, true);
+  assert.deepEqual(next.warnings, []);
+  assert.deepEqual(reconcile(next.config, next.manifest, [discovered]).changes, []);
+  const override = { endpoint, model: model.id, profile: 'disabled' };
+  const custom = reconcile(next.config, next.manifest, [discovered], { thinkingOverrides: [override] });
+  assert.equal(provider(custom).models[0].reasoning, false);
+
+  const subset = await report([{ ...model, name: 'Local endpoint', reasoning_efforts: ['high', 'future'] }]);
+  assert.deepEqual(subset.models[0].thinkingLevelMap, { off: null, minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: null });
+  for (const other of [
+    { ...model, owned_by: 'other' },
+    ...[[], ['off'], ['low', false], 'high'].map(reasoning_efforts => ({ ...model, reasoning_efforts })),
+  ]) assert.equal((await report([other])).models[0].thinkingProfile, null);
+});
+
+test('B-Line derives each alias from its own advertised list, even when capabilities change', async () => {
+  const first = metadata('desk', 'xenithium', { reasoning_efforts: ['medium', 'low', 'minimal'] });
+  const second = metadata('lab', 'xenithium', { reasoning_efforts: ['off', 'max', 'future', 'max'] });
+  const current = reconcile({}, state(), [await report([first, second])]);
+  const modes = result => Object.fromEntries(provider(result).models.map(m =>
+    [m.id, Object.values(m.thinkingLevelMap).filter(Boolean)]));
+  assert.deepEqual(modes(current), { desk: ['minimal', 'low', 'medium'], lab: ['off', 'max'] });
+  const changed = await report([{ ...first, reasoning_efforts: ['off', 'xhigh'] }, second]);
+  assert.deepEqual(modes(reconcile(current.config, current.manifest, [changed])),
+    { desk: ['off', 'xhigh'], lab: ['off', 'max'] });
 });
