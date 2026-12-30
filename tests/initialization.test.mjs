@@ -103,25 +103,30 @@ test('fresh large-context catalogue gets a 32K output allowance', async () => se
   assert.equal(Object.values(config.providers)[0].models[0].maxTokens, 32768);
 }));
 
-test('B-Line Nano startup keeps vision and offers Low, High and Max through the gateway', async () => setup(async root => {
-  const gateway = 'http://127.0.0.1:19431/r/local-{port}';
-  await writeFile(join(root, 'local-pi-models.json'), JSON.stringify({ host: 'local-model.internal', ports: '8000', gateway }));
-  await initializeModels(root, { scanModels: async (targets, options) => [await probe(targets[0], {
-    ...options, fetchImpl: async url => url.endsWith('/props') ? new Response(null, { status: 404 }) : Response.json({ data: [{
-      id: 'mistral-5-nano', owned_by: 'xenithium', max_model_len: 327680,
-      reasoning_efforts: ['low', 'high', 'max'], default_reasoning_effort: 'high',
-      architecture: { input_modalities: ['text', 'image'] },
-    }] }),
-  })], log: () => {} });
-  const [p] = Object.values(JSON.parse(await readFile(join(root, 'models.json'), 'utf8')).providers);
-  assert.equal(p.baseUrl, 'http://127.0.0.1:19431/r/local-8000/v1');
-  const [m] = p.models;
-  assert.equal(m.contextWindow, 327680);
-  assert.deepEqual(m.input, ['text', 'image']);
-  assert.equal(m.reasoning, true);
-  assert.deepEqual(m.thinkingLevelMap, { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' });
-  assert.equal(m.compat.supportsReasoningEffort, true);
-}));
+for (const model of [
+  { id: 'mistral-5-nano', owned_by: 'xenithium', max_model_len: 327680,
+    reasoning_efforts: ['low', 'high', 'max'], default_reasoning_effort: 'high' },
+  { id: 'NemoChonk-Nano-95B-A7B-Preview', owned_by: 'gufo', context_length: 500000 },
+]) {
+  test(model.owned_by + ' Nano startup keeps vision and offers Low, High and Max through the gateway', async () => setup(async root => {
+    const gateway = 'http://127.0.0.1:19431/r/local-{port}';
+    await writeFile(join(root, 'local-pi-models.json'), JSON.stringify({ host: 'local-model.internal', ports: '8000', gateway }));
+    await initializeModels(root, { scanModels: async (targets, options) => [await probe(targets[0], {
+      ...options, fetchImpl: async url => url.endsWith('/props') ? new Response(null, { status: 404 }) : Response.json({ data: [{
+        ...model,
+        architecture: { input_modalities: ['text', 'image'] },
+      }] }),
+    })], log: () => {} });
+    const [p] = Object.values(JSON.parse(await readFile(join(root, 'models.json'), 'utf8')).providers);
+    assert.equal(p.baseUrl, 'http://127.0.0.1:19431/r/local-8000/v1');
+    const [m] = p.models;
+    assert.equal(m.contextWindow, model.context_length ?? model.max_model_len);
+    assert.deepEqual(m.input, ['text', 'image']);
+    assert.equal(m.reasoning, true);
+    assert.deepEqual(m.thinkingLevelMap, { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' });
+    assert.equal(m.compat.supportsReasoningEffort, true);
+  }));
+}
 
 test('launcher initialization reconciles saved ports even when the new model already exists', async () => setup(async root => {
  const scanModels = async targets => targets.map(endpoint => ({ ...report, endpoint }));

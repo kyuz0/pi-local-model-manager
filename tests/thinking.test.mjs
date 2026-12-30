@@ -236,7 +236,7 @@ test('Xenithium uses only advertised NemoChonk levels and never offers Off', asy
   const m = provider(reconcile({}, state(), [r])).models[0];
   assert.deepEqual(m.thinkingLevelMap, { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: null });
   for (const unknown of [
-    { ...nano, owned_by: 'other' },
+    { ...nano, owned_by: 'other', reasoning_efforts: undefined },
     { ...nano, reasoning_efforts: ['low', false] }, { ...nano, reasoning_efforts: [] },
     metadata('mistral-5-flash', 'ds4.c', { supported_parameters: [] }),
     metadata('mistral-5-nanobot', 'ds4.c'),
@@ -266,7 +266,7 @@ test('B-Line Qwen4 upgrades managed catalogues using only advertised effort leve
   const subset = await report([{ ...model, name: 'Local endpoint', reasoning_efforts: ['high', 'future'] }]);
   assert.deepEqual(subset.models[0].thinkingLevelMap, { off: null, minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: null });
   for (const other of [
-    { ...model, owned_by: 'other' },
+    { ...model, owned_by: 'other', reasoning_efforts: undefined },
     ...[[], ['off'], ['low', false], 'high'].map(reasoning_efforts => ({ ...model, reasoning_efforts })),
   ]) assert.equal((await report([other])).models[0].thinkingProfile, null);
 });
@@ -281,4 +281,42 @@ test('B-Line derives each alias from its own advertised list, even when capabili
   const changed = await report([{ ...first, reasoning_efforts: ['off', 'xhigh'] }, second]);
   assert.deepEqual(modes(reconcile(current.config, current.manifest, [changed])),
     { desk: ['off', 'xhigh'], lab: ['off', 'max'] });
+});
+
+test('explicit effort lists work across engines and take priority over family defaults', async () => {
+  const nano = metadata('NemoChonk-Nano-95B-A7B-Preview', 'gufo', { supported_parameters: undefined });
+  const alias = metadata('desk', 'other', { supported_parameters: undefined });
+  const props = { reasoning_efforts: ['max'] };
+  for (const model of [alias, nano]) {
+    const listed = await report([{ ...model, reasoning_efforts: ['none', 'medium'] }], props);
+    const m = provider(reconcile({}, state(), [listed])).models[0];
+    assert.deepEqual(m.thinkingLevelMap, { off: 'none', minimal: null, low: null, medium: 'medium', high: null, xhigh: null, max: null });
+    assert.equal(m.compat.thinkingFormat, 'openai');
+    assert.equal((await report([{ ...model, reasoning_efforts: [] }], props)).models[0].thinkingProfile, null);
+    const disabled = { ...model, capabilities: { reasoning: false }, reasoning_efforts: ['low'] };
+    assert.equal((await report([disabled])).models[0].thinkingProfile, 'disabled');
+  }
+  const router = await report([alias, { ...alias, id: 'lab', supported_parameters: ['reasoning_effort'], capabilities: { reasoning_efforts: ['high'] } }], props);
+  assert.equal(router.models[0].thinkingProfile, null);
+  assert.equal(router.models[1].thinkingLevelMap.high, 'high');
+  assert.equal(router.models[1].thinkingLevelMap.max, null);
+  assert.equal((await report([alias], props)).models[0].thinkingLevelMap.max, 'max');
+  assert.equal((await report([alias], { ...props, model_alias: 'different' })).models[0].thinkingProfile, null);
+});
+
+test('Gufo Nano upgrades generated entries and honors explicit overrides', async () => {
+  const nano = metadata('NemoChonk-Nano-95B-A7B-Preview', 'gufo', { supported_parameters: undefined });
+  const before = await report([{ ...nano, owned_by: 'other' }]);
+  assert.equal(before.models[0].thinkingProfile, null);
+  const old = reconcile({}, state(), [before]);
+  const r = await report([nano]);
+  const next = reconcile(old.config, old.manifest, [r]);
+  assert.deepEqual(provider(next).models[0].thinkingLevelMap,
+    { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' });
+  assert.deepEqual(reconcile(next.config, next.manifest, [r]).changes, []);
+  const custom = reconcile(next.config, next.manifest, [r], { thinkingOverrides: [{ endpoint, model: nano.id, profile: 'disabled' }] });
+  assert.equal(provider(custom).models[0].reasoning, false);
+  for (const id of ['NemoChonk-Flash-95B-A7B', 'NemoChonk-Nano-95B-A7B2', 'alias']) {
+    assert.equal((await report([{ ...nano, id }])).models[0].thinkingProfile, null);
+  }
 });

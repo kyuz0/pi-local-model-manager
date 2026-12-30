@@ -66,26 +66,24 @@ export function validateThinkingOverrides(value = []) {
   });
 }
 
-export function discoverThinking(model, props, singleModel) {
-  if (model.owned_by === 'xenithium') {
-    // B-Line advertises top-level reasoning_effort values per served model, including aliases.
-    const efforts = model.reasoning_efforts;
-    if (Array.isArray(efforts) && efforts.every(e => typeof e === 'string')) {
-      const accepted = levels.filter(level => efforts.includes(level));
-      if (accepted.some(level => level !== 'off')) return {
+// A listed effort is a literal value for the top-level reasoning_effort field.
+function effortList(efforts, path) {
+  if (Array.isArray(efforts) && efforts.every(e => typeof e === 'string')) {
+    const accepted = levels.filter(level => level !== 'off' && efforts.includes(level));
+    if (accepted.length) {
+      const off = efforts.includes('none') ? 'none' : efforts.includes('off') ? 'off' : null;
+      return {
         support: true, profile: 'openai-effort',
-        levelMap: map(Object.fromEntries(accepted.map(level => [level, level]))),
-        evidence: '/v1/models.reasoning_efforts (Xenithium)', warning: null,
+        levelMap: map({ off, ...Object.fromEntries(accepted.map(level => [level, level])) }),
+        evidence: path + '.reasoning_efforts', warning: null,
       };
     }
-    return { support: null, profile: null, evidence: 'B-Line effort levels unknown',
-      warning: 'B-Line did not advertise usable reasoning levels. Set an exact endpoint/model override if needed.' };
   }
-  if (vllmDeepseek41Flash(model)) return {
-    support: true, profile: 'vllm-deepseek41',
-    evidence: 'vllm endpoint metadata + DeepSeek V4.1 Flash family default; deployed build/template unverified',
-    warning: 'Using a vLLM/DeepSeek V4.1 Flash thinking default; deployed build/template is unverified. Existing custom settings or an exact endpoint/model override take precedence.',
-  };
+  return { support: null, profile: null, evidence: path + ' has no usable reasoning efforts',
+    warning: 'Server did not advertise usable reasoning levels. Set an exact endpoint/model override if needed.' };
+}
+
+export function discoverThinking(model, props, singleModel) {
   const lemonade = lemonadeMetadata(model);
   if (lemonade) return {
     support: lemonade.reasoning,
@@ -116,6 +114,11 @@ export function discoverThinking(model, props, singleModel) {
       warning: 'Radiance did not advertise accepted thinking levels; set an exact endpoint/model override if needed.' };
   }
   const advertised = Array.isArray(model.supported_parameters) && model.supported_parameters.includes('reasoning_effort');
+  if (vllmDeepseek41Flash(model)) return {
+    support: true, profile: 'vllm-deepseek41',
+    evidence: 'vllm endpoint metadata + DeepSeek V4.1 Flash family default; deployed build/template unverified',
+    warning: 'Using a vLLM/DeepSeek V4.1 Flash thinking default; deployed build/template is unverified. Existing custom settings or an exact endpoint/model override take precedence.',
+  };
   const caps = singleModel ? props?.chat_template_caps : undefined;
   const engine = model.owned_by === 'ds4.c' ? 'dwarfstar' : model.owned_by === 'gufo' ? 'gufo' :
     model.owned_by === 'llamacpp' || model.owned_by === 'llama.cpp' || singleModel && typeof props?.chat_template === 'string' ? 'llama' : null;
@@ -124,12 +127,27 @@ export function discoverThinking(model, props, singleModel) {
   const name = (typeof model.name === 'string' && model.name || model.id).toLowerCase().replace(/\s+/g, '-');
   const nemoChonk = /(?:^|[^a-z0-9])(?:mistral[._-]?5|nemochonk)[._-](?:flash|nano)(?:[^a-z0-9]|$)/i;
   const isNemo = nemoChonk.test(name) || nemoChonk.test(model.id);
+  // The DwarfStar chat alias disables thinking before applying the effort.
+  if (isNemo && engine === 'dwarfstar' && model.id.endsWith('-chat')) return {
+    support: false, profile: 'disabled', evidence: 'DwarfStar Mistral 5 chat alias', warning: null,
+  };
+  if (model.capabilities?.reasoning === false) return {
+    support: false, profile: 'disabled', evidence: '/v1/models.capabilities.reasoning', warning: null,
+  };
+  const server = singleModel && (props?.model_alias == null || props.model_alias === model.id) ? props : null;
+  if (model.reasoning_efforts !== undefined) return effortList(model.reasoning_efforts, '/v1/models');
+  if (advertised && model.capabilities?.reasoning_efforts !== undefined) {
+    return effortList(model.capabilities.reasoning_efforts, '/v1/models.capabilities');
+  }
+  if (server?.reasoning_efforts !== undefined) return effortList(server.reasoning_efforts, '/props');
+  if (model.owned_by === 'xenithium') return effortList(undefined, '/v1/models');
+  // Gufo Nano aliases "none" to Low, so there is no Off control.
+  if (engine === 'gufo' && /(?:^|[^a-z0-9])nemochonk[._-]nano[._-]95b[._-]a7b(?:[^a-z0-9]|$)/.test(name)) return {
+    support: null, profile: 'openai-effort', levelMap: map({ low: 'low', high: 'high', max: 'max' }),
+    evidence: 'Gufo NemoChonk Nano family default; deployed build unverified',
+    warning: 'Using Gufo NemoChonk Nano defaults. The server did not advertise reasoning levels.',
+  };
   if (isNemo && engine === 'dwarfstar' && advertised) {
-    // DwarfStar gives all three IDs the same display name. The chat alias
-    // disables thinking before the server applies the requested effort.
-    if (model.id.endsWith('-chat')) return {
-      support: false, profile: 'disabled', evidence: 'DwarfStar Mistral 5 chat alias', warning: null,
-    };
     return {
       support: true, profile: 'openai-effort', levelMap: map({ off: 'none', low: 'low', high: 'high', max: 'max' }),
       evidence: 'DwarfStar reasoning_effort + Mistral 5 family default; deployed build unverified',
