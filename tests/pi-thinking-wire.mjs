@@ -82,6 +82,25 @@ try {
   assert(bodies.every(body => !('chat_template_kwargs' in body)));
   console.log('PASS: installed Pi sends Gufo DeepSeek V4.1 Flash Off/Low/High/Max as reasoning_effort.');
   bodies.length = 0;
+  const nano = await probe(endpoint, { fetchImpl: async url => Response.json(url.endsWith('/props') ? {} : {
+    data: [{ id: 'NemoChonk-Nano-95B-A7B-Preview', owned_by: 'gufo', context_length: 500000 },
+      { id: 'alias', owned_by: 'other', context_length: 8192, reasoning_efforts: ['low', 'high', 'max'] }],
+  }) });
+  const local = Object.values(reconcile({}, { version: 1, entries: {} }, [nano]).config.providers)[0];
+  assert.equal(local.models.length, 2);
+  for (const row of local.models) {
+    const selected = { ...row, provider: id, api: local.api, baseUrl: local.baseUrl, compat: { ...local.compat, ...row.compat } };
+    for (const reasoning of ['low', 'high', 'max']) {
+      const result = await streamSimple(selected, {
+        messages: [{ role: 'user', content: 'test', timestamp: Date.now() }],
+      }, { apiKey: 'synthetic-fixture-key', reasoning, maxTokens: 8 }).result();
+      assert.equal(result.stopReason, 'stop', result.errorMessage);
+    }
+    assert.deepEqual(bodies.map(body => body.reasoning_effort), ['low', 'high', 'max']);
+    assert(bodies.every(body => !('chat_template_kwargs' in body)));
+    bodies.length = 0;
+  }
+  console.log('PASS: installed Pi sends Low/High/Max for Gufo Nano and an advertised alias.');
   const vllmReport = await probe(endpoint, { fetchImpl: async url => url.endsWith('/props')
     ? new Response(null, { status: 404 }) : Response.json({ data: [
       { id: 'deepseek-v4.1-flash-strix', owned_by: 'vllm', max_model_len: 262144 },

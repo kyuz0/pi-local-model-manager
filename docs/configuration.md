@@ -46,6 +46,16 @@ server's default unchanged; use **Off** to turn thinking off.
 
 ## Thinking controls
 
+For OpenAI-compatible servers, list the literal values accepted by
+`reasoning_effort` in each model's `reasoning_efforts` array in `/v1/models`.
+For example, `["low", "high", "max"]` works even for an alias. Include `none`
+or `off` only if it disables reasoning. A parameter name alone gives Pi no levels.
+
+Pi also reads `capabilities.reasoning_efforts` when `supported_parameters`
+includes `reasoning_effort`, or `/props.reasoning_efforts` for a single model
+with no conflicting alias. Engine-specific controls such as template toggles
+can use a different request format. Exact overrides take priority.
+
 ### vLLM DeepSeek V4.1 Flash
 
 For vLLM endpoints serving DeepSeek V4.1 Flash, discovery enables image input
@@ -102,6 +112,10 @@ a server advertising `off`, `low`, `high` and `xhigh` exposes those four choices
 Run `/local-models refresh` and reselect the model to update an existing entry.
 
 ## Mistral 5 Nano and Flash (NemoChonk)
+
+For [Gufo NemoChonk Nano 95B A7B](https://github.com/gufo-org/gufo/blob/c230d29ef5c0d73e2fc1e6ca9035e312eb7e7192/docs/models/nemochonk-nano.md#thinking),
+Pi offers **Low**, **High** and **Max** when the server omits its effort list.
+Gufo maps `none` to Low, so Pi hides Off.
 
 For DwarfStar models advertising `reasoning_effort`, select **Off**, **Low**,
 **High** or **Max**. The `-chat` alias keeps thinking disabled. B-Line
